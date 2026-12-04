@@ -104,8 +104,12 @@ export function crearCotizador(U) {
     const grafico = h('div', { class: 'tarjeta cot-graf' }, h('h2', null, 'Evolución mes a mes'), resumen, h('div', { class: 'cot-fig' }, svg));
     let serie = []; let equilibrio = null;
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    let reintentos = 0;
     function dibujar() {
-      const W = svg.clientWidth; const H = svg.clientHeight; if (!W || !H) return;
+      const W = svg.clientWidth; const H = svg.clientHeight;
+      // Al abrir la pantalla el gráfico todavía no está en la página: reintenta en los próximos cuadros hasta que tenga tamaño.
+      if (!W || !H) { if (reintentos < 60) { reintentos += 1; requestAnimationFrame(dibujar); } return; }
+      reintentos = 0;
       if (!serie.length || !serie.every(Number.isFinite)) { svg.innerHTML = ''; return; }
       const n = serie.length; const lo = Math.min(0, -Number(d.equipo || 0), ...serie); const hi = Math.max(0, ...serie);
       const izq = 70; const der = 12; const arr = 26; const aba = 26;
