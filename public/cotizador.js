@@ -29,6 +29,12 @@ export function resultadoCon(r, abono, equipo) {
   return { margen, ganancia: abono - r.costo, recupero: aporte > 0 ? Math.ceil(Number(equipo || 0) / aporte) : null };
 }
 
+/** Resultado acumulado mes a mes: arranca con el equipo en contra y cada mes suma abono − insumos − service. */
+export function serieRecupero(r, abono, equipo, meses) {
+  const aporte = abono - r.insumos - r.service; const n = Math.max(1, Math.min(120, Math.round(Number(meses) || 0)));
+  return Array.from({ length: n }, (_, i) => Math.round((-Number(equipo || 0) + aporte * (i + 1)) * 100) / 100);
+}
+
 export function crearCotizador(U) {
   const { h, encabezado, aviso } = U;
   const CLAVE = 'erp-cotizador';
@@ -91,7 +97,37 @@ export function crearCotizador(U) {
     fColor.caja.classList.add('cot-color');
     const resultado = h('div', { class: 'tarjeta cot-resultado' }, h('h2', null, 'Cotización'), error, fAbono.caja, incluye, h('div', { class: 'dos-col' }, fMono.caja, fColor.caja), datos, copiar);
 
-    const raiz = h('div', { class: 'rejilla cot' }, costos, resultado);
+    // Gráfico: resultado acumulado por mes y el mes en que se alcanza el break even.
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('role', 'img');
+    const resumen = h('p', { class: 'apoyo cot-graf-sub' });
+    const grafico = h('div', { class: 'tarjeta cot-graf' }, h('h2', null, 'Evolución mes a mes'), resumen, h('div', { class: 'cot-fig' }, svg));
+    let serie = []; let equilibrio = null;
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    function dibujar() {
+      const W = svg.clientWidth; const H = svg.clientHeight; if (!W || !H) return;
+      if (!serie.length || !serie.every(Number.isFinite)) { svg.innerHTML = ''; return; }
+      const n = serie.length; const lo = Math.min(0, -Number(d.equipo || 0), ...serie); const hi = Math.max(0, ...serie);
+      const izq = 70; const der = 12; const arr = 26; const aba = 26;
+      const y = (v) => arr + ((hi - v) / ((hi - lo) || 1)) * (H - arr - aba); const bw = (W - izq - der) / n; const y0 = y(0);
+      let t = '';
+      for (const v of new Set([lo, 0, hi])) { t += `<line x1="${izq}" x2="${W - der}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#6B7C88' : '#E1E7EC'}" stroke-width="1"/><text x="${izq - 8}" y="${y(v) + 4}" text-anchor="end">${esc(usdF(v, 0))}</text>`; }
+      serie.forEach((v, i) => {
+        const x = izq + i * bw + bw * 0.14; const w = Math.max(1, bw * 0.72); const top = Math.min(y(v), y0); const alto = Math.max(1, Math.abs(y(v) - y0));
+        t += `<rect x="${x}" y="${top}" width="${w}" height="${alto}" rx="2" fill="${v < 0 ? '#CBD8DE' : '#00BCD4'}"><title>Mes ${i + 1}: ${esc(usdF(v, 0))}</title></rect>`;
+      });
+      const paso = Math.ceil(n / (W < 520 ? 6 : 12));
+      for (let i = 0; i < n; i += paso) t += `<text x="${izq + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${i + 1}</text>`;
+      if ((n - 1) % paso) t += `<text x="${izq + (n - 1) * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${n}</text>`;
+      if (equilibrio && equilibrio <= n) {
+        const x = izq + (equilibrio - 1) * bw + bw / 2; const fin = x > W * 0.7;
+        t += `<line x1="${x}" x2="${x}" y1="${arr - 14}" y2="${H - aba}" stroke="#0D1B2A" stroke-width="2" stroke-dasharray="4 3"/><text x="${x + (fin ? -8 : 8)}" y="${arr - 4}" text-anchor="${fin ? 'end' : 'start'}" class="fuerte">Break even: mes ${equilibrio}</text>`;
+      }
+      svg.innerHTML = t;
+    }
+    const observador = new ResizeObserver(dibujar); observador.observe(svg);
+
+    const raiz = h('div', null, h('div', { class: 'rejilla cot' }, costos, resultado), grafico);
 
     function pintar(todo = true) {
       bMono.setAttribute('aria-pressed', String(d.tipo !== 'color')); bColor.setAttribute('aria-pressed', String(d.tipo === 'color'));
@@ -121,6 +157,14 @@ export function crearCotizador(U) {
         `Excedente: ${usdF(Number(exM), 3)} por página mono, desde la ${pag(vM + 1)}${r.color ? `; ${usdF(Number(exC), 3)} por página color, desde la ${pag(vC + 1)}` : ''}`,
         'Precios en USD, IVA no incluido.'].join('\n');
       copiar.disabled = !r.valido && manual.abono == null;
+      equilibrio = res.recupero;
+      serie = r.valido || manual.abono != null ? serieRecupero(r, Number(abono), d.equipo, Math.max(Number(d.meses) || 0, equilibrio ? equilibrio + 2 : 0)) : [];
+      const fin = serie.at(-1);
+      resumen.textContent = !serie.length ? 'Completá los datos para ver la evolución.' : equilibrio
+        ? `Recuperás el equipo en el mes ${equilibrio}. Al mes ${serie.length} llevás ${usdF(fin, 0)}.`
+        : 'Con este abono el equipo no se recupera.';
+      svg.setAttribute('aria-label', resumen.textContent);
+      dibujar();
     }
 
     destino.append(encabezado('Cotizador', 'Cargá los costos y ajustá el precio final.', reiniciar), raiz);

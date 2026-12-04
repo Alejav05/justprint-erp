@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularCotizacion, resultadoCon } from '../public/cotizador.js';
+import { calcularCotizacion, resultadoCon, serieRecupero } from '../public/cotizador.js';
 
 const base = { tipo: 'color', equipo: 900, meses: 24, kC: 45, kR: 2500, cC: 55, cR: 1500, mC: 55, mR: 1500, yC: 55, yR: 1500, uiC: 120, uiR: 25000, vM: 1000, vC: 200, margen: 35, service: 10 };
 const cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
@@ -28,4 +28,10 @@ test('abono a mano: margen real y equipo que no se paga', () => {
   assert.ok(resultadoCon(r, 120, 900).margen < 0.35);
   assert.equal(resultadoCon(r, 50, 900).recupero, null);
   assert.equal(calcularCotizacion({ ...base, meses: 0 }).valido, false);
+});
+
+test('serie de recupero: arranca con el equipo en contra y cruza cero en el mes de break even', () => {
+  const r = calcularCotizacion(base); const s = serieRecupero(r, r.abono, 900, 24);
+  assert.equal(s.length, 24); const mes = s.findIndex((v) => v >= 0) + 1;
+  assert.equal(mes, resultadoCon(r, r.abono, 900).recupero);
 });
