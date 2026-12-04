@@ -503,7 +503,8 @@ table.foto tr.total{border-top:2px solid #0D1B2A}
 .mon-check{display:flex;align-items:center;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--borde);font-size:13.5px;cursor:pointer}.mon-check input{width:18px;height:18px}
 
 /* Cotizador */
-.rejilla.cot{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;--cot-k:#231F20;--cot-c:#00AEEF;--cot-m:#EC008C;--cot-y:#FFD400}
+.rejilla.cot{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+:root{--cot-k:#231F20;--cot-c:#00AEEF;--cot-m:#EC008C;--cot-y:#FFD400}
 .cot-resultado{position:sticky;top:16px}
 .cot-unidad{display:flex;align-items:center;gap:6px;border:1px solid #CBD8DE;border-radius:10px;background:#fff;min-height:46px;padding:0 12px}
 .cot-unidad:focus-within{border-color:var(--cian);box-shadow:0 0 0 3px rgba(0,188,212,.25)}
@@ -534,3 +535,29 @@ table.foto tr.total{border-top:2px solid #0D1B2A}
 .cot-fig svg{position:absolute;inset:0;width:100%;height:100%}
 .cot-fig text{font-size:12px;fill:var(--gris);font-variant-numeric:tabular-nums}
 .cot-fig text.fuerte{fill:var(--navy);font-weight:700;font-size:13px}
+
+/* Cotizador: varios equipos */
+.cot-grupos{display:grid;gap:16px}
+.cot-grupos > .tarjeta{margin-top:0}
+.cot-tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cot-tres .campo{margin-bottom:0}
+.cot-grupo-cab{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.cot-grupo-cab h2{margin:0}
+.cot-grupo-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:24px;align-items:start}
+.cot-una{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.cot-aviso{margin:-6px 0 6px}
+.cot-tabla th,.cot-tabla td{padding:10px 8px}
+.cot-pag{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:2px 0}
+.cot-pag span{font-size:12.5px;color:var(--gris)}
+.cot-pag input{width:96px;min-height:36px;border:1px solid #CBD8DE;border-radius:8px;padding:0 8px;text-align:right;font-variant-numeric:tabular-nums}
+.cot-pag input:focus{border-color:var(--cian);outline:none;box-shadow:0 0 0 3px rgba(0,188,212,.25)}
+.cot-acciones{white-space:nowrap}
+.cot-grupo-precios{border-left:1px solid var(--borde);padding-left:24px}
+.cot-grupo-precios .cot-datos{margin:4px 0 0}
+.cot-total{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:24px;align-items:end}
+.cot-total-valor{font-size:40px;font-weight:700;color:var(--navy);letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums;margin-bottom:6px}
+@media (max-width:1000px){.cot-grupo-cuerpo,.cot-total{grid-template-columns:minmax(0,1fr)}.cot-grupo-precios{border-left:0;padding-left:0;border-top:1px solid var(--borde);padding-top:16px}}
+@media (max-width:600px){.cot-tres,.cot-una{grid-template-columns:minmax(0,1fr)}.cot-pag{justify-content:flex-end}}
+form.cot .dos-col,.cot-grupos .dos-col{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cot-tabla td.num{white-space:nowrap}
+@media (max-width:800px){.cot-tabla tr{box-shadow:none;border:1px solid var(--borde)}.cot-tabla td.num{white-space:normal}.cot-pag{flex-wrap:wrap}.cot-pag input{width:84px}}

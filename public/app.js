@@ -99,7 +99,7 @@ const ICONOS = {
 };
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.04.3'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.04.4'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const MENU = [
   { ruta: 'inicio', texto: 'Inicio' },
   { ruta: 'notificaciones', texto: 'Notificaciones' },
@@ -1624,7 +1624,7 @@ const eqn = crearEquiposNegocio({ h, vaciar, api, fecha, chip, cargando, nombreM
 const cst = crearCostos({ h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
 const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, mesCorto, cajon: cajonLateral, chipTicket });
 const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha });
-const cot = crearCotizador({ h, encabezado, aviso: toast });
+const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
 const mon = crearMonitoreo({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha });
 const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });
 const cob = crearCobranzas({ h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto });
@@ -1642,7 +1642,7 @@ async function navegar() {
     else if (ruta === 'hunting' && puede('leads.ver')) await crm.vistaHunting(nuevo);
     else if (ruta === 'contratos' && puede('contratos.ver')) await (param === 'nuevo' ? ctr.vistaNuevoContrato(nuevo, sub) : param ? ctr.vistaContrato(nuevo, param) : ctr.vistaContratos(nuevo));
     else if (ruta === 'contadores' && puede('contadores.ver')) await cnt.vistaContadores(nuevo, param, sub);
-    else if (ruta === 'cotizador' && puede('contratos.ver')) cot.vistaCotizador(nuevo);
+    else if (ruta === 'cotizador' && puede('contratos.ver')) cot.vistaCotizador(nuevo, param);
     else if (ruta === 'monitoreo' && puede('monitoreo.ver')) await mon.vistaMonitoreo(nuevo);
     else if (ruta === 'tickets' && puede('tickets.ver')) {
       if (param === 'nuevo' && puede('tickets.crear')) await vistaNuevoTicket(nuevo);
