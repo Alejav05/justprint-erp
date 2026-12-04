@@ -526,3 +526,11 @@ table.foto tr.total{border-top:2px solid #0D1B2A}
 .cot-unidad{min-width:0}
 .cot input[type=number]{-moz-appearance:textfield}
 .cot input::-webkit-outer-spin-button,.cot input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+.cot-graf{margin-top:16px}
+.cot-graf h2{margin-bottom:2px}
+.cot-graf-sub{margin:0 0 8px;font-size:14px}
+.cot-fig{position:relative;height:260px}
+.cot-fig svg{position:absolute;inset:0;width:100%;height:100%}
+.cot-fig text{font-size:12px;fill:var(--gris);font-variant-numeric:tabular-nums}
+.cot-fig text.fuerte{fill:var(--navy);font-weight:700;font-size:13px}
