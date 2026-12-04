@@ -501,3 +501,28 @@ table.foto tr.total{border-top:2px solid #0D1B2A}
 @media (max-width:600px){.mon-al{grid-template-columns:46px minmax(0,1fr)}.mon-al>.btn{grid-column:2;justify-self:start}}
 .mon-avisos{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:12px 0 0}.mon-avisos select{min-height:40px;border:1px solid #CBD8DE;border-radius:10px;padding:0 10px;background:#fff;color:var(--navy);margin-left:6px}
 .mon-check{display:flex;align-items:center;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--borde);font-size:13.5px;cursor:pointer}.mon-check input{width:18px;height:18px}
+
+/* Cotizador */
+.rejilla.cot{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;--cot-k:#231F20;--cot-c:#00AEEF;--cot-m:#EC008C;--cot-y:#FFD400}
+.cot-resultado{position:sticky;top:16px}
+.cot-unidad{display:flex;align-items:center;gap:6px;border:1px solid #CBD8DE;border-radius:10px;background:#fff;min-height:46px;padding:0 12px}
+.cot-unidad:focus-within{border-color:var(--cian);box-shadow:0 0 0 3px rgba(0,188,212,.25)}
+.campo .cot-unidad input{border:0;box-shadow:none;min-height:44px;flex:1;min-width:0;padding:0;text-align:right;font-variant-numeric:tabular-nums;background:transparent}
+.cot-unidad span{color:var(--gris);font-size:13px;white-space:nowrap}
+.cot-par{display:grid;grid-template-columns:12px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+.cot-punto{width:12px;height:12px;border-radius:50%;margin-top:12px}
+.cot-tipo{margin-bottom:4px}
+.campo.cot-f-abono .cot-unidad{min-height:62px}
+.campo.cot-f-abono input{font-size:30px;font-weight:700;color:var(--navy);min-height:60px}
+.cot-final{margin-bottom:10px}
+.cot-sug{font-size:12.5px;align-self:flex-start;min-height:26px;padding:2px 0}
+.cot-sug[disabled]{color:var(--gris);cursor:default;text-decoration:none}
+.cot-final.editado .cot-unidad{border-color:#F0B429;background:#FFFBF0}
+.cot-incluye{margin:-4px 0 14px;font-size:14px}
+.cot-datos{margin:4px 0 18px}
+@media (max-width:1000px){.rejilla.cot{grid-template-columns:minmax(0,1fr)}.cot-resultado{position:static}}
+@media (max-width:420px){.cot-par{grid-template-columns:12px minmax(0,1fr)}.cot-par > .campo:last-child{grid-column:2}}
+.cot-resultado .dos-col{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cot-unidad{min-width:0}
+.cot input[type=number]{-moz-appearance:textfield}
+.cot input::-webkit-outer-spin-button,.cot input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
