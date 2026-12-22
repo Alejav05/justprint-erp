@@ -95,7 +95,7 @@ export async function monitorear(cfg, { forzar = false, fetchFn, ahora = new Dat
   try {
     const r = await erp.estado(envio);
     log(`Monitoreo: ${envio.length} impresoras leídas, ${r.guardados ?? 0} de JustPrint registradas en el ERP.`);
-    guardarEstado({ ...leerEstado2(), ultimo_monitoreo: hoy });
+    guardarEstado({ ...leerEstado2(), ultimo_monitoreo: hoy, ultimo_chequeo: ahora.toISOString() });
   } catch (e) {
     if (e.estado === 401) throw e;
     log(`Monitoreo: no se pudo enviar (${e.message}). Se reintenta en la próxima corrida.`);

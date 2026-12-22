@@ -11,6 +11,7 @@ import { monitorear, relevar, tomar } from './toma.js';
 import { VERSION } from './version.js';
 import { asistenteYaAbierto, ERP_POR_DEFECTO, iniciarAsistente } from './asistente.js';
 import { relanzarSinConsola } from './escritorio.js';
+import { iniciarBandeja } from './bandeja.js';
 
 const AYUDA = `Agente de toma de contadores JustPrint v${VERSION}
 
@@ -18,6 +19,7 @@ Uso: agente-contadores <comando> [opciones]
 
   (sin comando) Abre el asistente con ventana: conectar, buscar impresoras y activar la toma automática.
   menu         El menú de consola de siempre, con todas las opciones técnicas.
+  bandeja      El ícono de JustPrint al lado del reloj (arranca solo al iniciar sesión si está prendido).
 
   configurar   Guarda la dirección del ERP, el token y (opcional) las redes a recorrer.
                --url https://erp.justprint.com.ar --token jpa_... [--redes 192.168.1.0/24,10.0.0.0/24] [--ips 10.1.1.20] [--comunidad public]
@@ -135,6 +137,7 @@ async function main() {
     case '--version': case 'version': console.log(VERSION); return;
     case 'ayuda': case '--help': case '-h': console.log(AYUDA); return;
     case 'menu': return menu();
+    case 'bandeja': return iniciarBandeja();
     case 'asistente': if (await asistenteYaAbierto()) return; await iniciarAsistente(); return;
     case undefined:
       // Doble clic: se relanza sin consola para que no quede una pantalla negra atrás de la ventana.

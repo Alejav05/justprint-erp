@@ -8,7 +8,8 @@ import { clientesVisibles, puedeVerCliente } from '../lib/contexto.js';
 import { aDia, hoy, json } from '../lib/fechas.js';
 import { aprobarRecibida, parqueAjeno, CORTE_DESDE_DIA, CORTE_HASTA_DIA, equiposDelCliente, hashToken, nuevoToken, periodoDeCorte, procesarLectura } from '../lib/agentes.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
-import { fijarAvisos, guardarEstados, panelMonitoreo } from '../lib/monitoreo.js';
+import { fijarAvisos, guardarEstados, panelMonitoreo, resumenCliente } from '../lib/monitoreo.js';
+import { config } from '../config.js';
 
 const ahoraSql = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
 const contador = z.number().int().min(0).max(4294967295).nullable().optional();
@@ -67,6 +68,11 @@ export default async function rutasAgentes(app, { db }) {
     const r = await guardarEstados(db, req.agente, d.equipos);
     return { recibidos: d.equipos.length, ...r };
   });
+
+  /** Resumen para el panel del cliente en la PC (ícono del agente): solo sus equipos de JustPrint, sin precios. */
+  app.get('/api/agente/v1/resumen', { preHandler: autenticarAgente }, async (req) => ({
+    cliente: req.agente.cliente, hoy: hoy(), whatsapp: config.whatsappSoporte, ...(await resumenCliente(db, req.agente.cliente_id, hoy())),
+  }));
 
   /** Recibe una tanda de lecturas. Cada una se procesa por separado y vuelve con su estado. */
   app.post('/api/agente/v1/lecturas', { preHandler: autenticarAgente, bodyLimit: 1024 * 1024 }, async (req) => {

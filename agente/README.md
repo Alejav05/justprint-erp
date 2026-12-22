@@ -15,6 +15,17 @@ Programa que se instala en **una PC de cada cliente**. A fin de mes busca las im
 
 Además de la toma de fin de mes, la tarea programada manda una vez por día el **estado** de cada impresora al panel **Monitoreo** del ERP: nivel de cada toner, tinta, tambor y fusor, los errores que informa el equipo (atasco, tapa abierta, sin toner, pide service…), el texto del panel y los contadores del día. Es solo seguimiento: **no carga lecturas en Contadores ni factura**. La toma que se factura sigue siendo la de fin de mes. Para mandarlo en el momento: opción 8 del menú o `agente-contadores monitorear`.
 
+## Ícono al lado del reloj (desde la versión 1.6)
+
+En el paso *Automático* del asistente hay una opción, **prendida por defecto**, para mostrar el ícono de JustPrint al lado del reloj. Es solo monitoreo: **no muestra avisos ni notificaciones**.
+
+- **Clic en el ícono:** un panelcito en la esquina con las páginas del mes contra el mes anterior, y cada impresora de JustPrint del cliente (Color o B/N, páginas del mes separadas en B/N y color, toner y estado). Las otras impresoras de la red no aparecen.
+- **Abrir panel completo:** historial de los últimos 3 meses más el actual en barras agrupadas B/N y color (con el detalle al pasar el cursor), tabla por impresora con el contador actual y tarjetas de toner.
+- **Pedir toner / Pedir técnico:** se elige la impresora (y en las color, qué toner; para el técnico, "¿Qué le pasa?" opcional) y se abre WhatsApp con el mensaje armado para el soporte de JustPrint. No crea nada en el ERP. El número sale de `WHATSAPP_SOPORTE` del ERP.
+- **Clic derecho:** el mismo menú (ver estado, panel completo, revisar ahora, pedir toner o técnico, ocultar el ícono).
+
+Las páginas por mes salen de los cierres del ERP (`GET /api/agente/v1/resumen`), así coinciden con lo que se factura; el mes en curso va hasta el último estado diario. Arranca solo al iniciar sesión (clave `Run` del usuario) y se apaga desde el menú del ícono o en *Opciones para el técnico*. Al activar, el .exe se copia a `C:\ProgramData\JustPrint\Contadores\` para que la tarea y el ícono sigan andando aunque se borre el que se bajó. A mano: `agente-contadores bandeja`.
+
 ## Instalación en un cliente (Windows)
 
 Lo más simple (desde la versión 1.5): **doble clic en `agente-contadores.exe`**. Se abre una ventana con el logo de JustPrint que guía en 4 pasos:

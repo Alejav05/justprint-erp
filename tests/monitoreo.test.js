@@ -113,3 +113,30 @@ test('los avisos están apagados por defecto y se prenden por equipo o por clien
   p = (await head.llamar('GET', '/api/monitoreo')).json().clientes.find((x) => x.cliente_id === cliente);
   assert.equal(p.avisos, 'no');
 });
+
+test('resumen para el panel del cliente: 3 meses cerrados y el actual, en negro y color, sin equipos ajenos', async () => {
+  fijarHoy('2026-12-15T15:00:00Z');
+  const [e1] = equipos;
+  const asig = await ctx.db('asignaciones_equipo as a').join('equipos as e', 'e.id', 'a.equipo_id').join('modelos_equipo as m', 'm.id', 'e.modelo_id').where('a.equipo_id', e1.id).whereNull('a.hasta').select('a.*', 'm.tipo').first();
+  await ctx.db('lecturas_contador').where({ equipo_id: e1.id }).del();
+  await ctx.db('asignaciones_equipo').where({ id: asig.id }).update({ desde: '2026-01-01', contador_inicial_negro: 0, contador_inicial_color: 0 });
+  // Tomas de fin de mes: ago 10.000/2.000 · sep +1.000/+200 · oct +1.100/+300 · nov +1.200/+250.
+  for (const [fecha, n, c] of [['2026-08-30', 10000, 2000], ['2026-09-29', 11000, 2200], ['2026-10-30', 12100, 2500], ['2026-11-29', 13300, 2750]]) {
+    await ctx.db('lecturas_contador').insert({ equipo_id: e1.id, fecha, contador_negro: n, contador_color: c, origen: 'tecnico' });
+  }
+  await ctx.db('estado_equipos').where({ equipo_id: e1.id }).del();
+  await ctx.db('estado_equipos').insert({ agente_id: 1, equipo_id: e1.id, fecha: '2026-12-14', contador_negro: 13800, contador_color: 2850, contador_total: 16650, insumos: JSON.stringify(toner(40)), errores: '["poco_papel"]', estado: 'ok' });
+  const r = (await agente('GET', '/api/agente/v1/resumen')).json();
+  assert.deepEqual(r.periodos, ['2026-09', '2026-10', '2026-11', '2026-12']);
+  assert.match(r.whatsapp, /^\d+$/);
+  assert.ok(r.cliente);
+  const eq = r.equipos.find((x) => x.serie === e1.numero_serie);
+  const color = asig.tipo === 'color';
+  assert.deepEqual(eq.meses.map((m) => m && [m.negro, m.color]), [[1000, color ? 200 : 0], [1100, color ? 300 : 0], [1200, color ? 250 : 0], [500, color ? 100 : 0]]);
+  assert.equal(eq.meses[3].hasta, '2026-12-14', 'el mes en curso dice hasta cuándo');
+  assert.equal(eq.contador.total, 16650);
+  assert.deepEqual(eq.estado.errores, ['poco_papel']);
+  assert.equal(eq.estado.insumos[0].nivel, 40);
+  assert.ok(!r.equipos.some((x) => x.serie === 'AJENA-1'));
+  assert.equal(JSON.stringify(r).includes('precio'), false);
+});

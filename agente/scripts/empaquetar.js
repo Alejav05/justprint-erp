@@ -19,7 +19,7 @@ const dirAsistente = path.join(raiz, 'asistente');
 const html = armarHtml((n) => fs.readFileSync(path.join(dirAsistente, n), n.endsWith('.html') ? 'utf8' : undefined));
 await build({
   entryPoints: [path.join(raiz, 'src/index.js')], bundle: true, platform: 'node', format: 'cjs', target: 'node20', outfile: path.join(dist, 'agente.cjs'), logLevel: 'warning',
-  define: { __ASISTENTE_HTML__: JSON.stringify(html) }, logOverride: { 'empty-import-meta': 'silent' },
+  define: { __ASISTENTE_HTML__: JSON.stringify(html), __ICONO_B64__: JSON.stringify(fs.readFileSync(path.join(dirAsistente, 'icono.ico')).toString('base64')) }, logOverride: { 'empty-import-meta': 'silent' },
 });
 
 const sea = path.join(dist, 'sea-config.json');

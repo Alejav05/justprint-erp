@@ -15,10 +15,19 @@ const PUERTO = 16175;
 const TOKEN = 'jpa_bueno_123456789012345678901234';
 const STD = (modelo, serie, total, extra = {}) => ({ '1.3.6.1.2.1.1.1.0': modelo, '1.3.6.1.2.1.1.2.0': '1.3.6.1.4.1.2435.2.3.9.1', '1.3.6.1.2.1.25.3.2.1.3.1': modelo, '1.3.6.1.2.1.43.5.1.1.17.1': serie, '1.3.6.1.2.1.43.10.2.1.4.1.1': total, ...extra });
 const REMOTO = { agente: { id: 1, nombre: 'Recepción' }, cliente: 'Cliente Demo', hoy: '2026-12-22', corte: { periodo: null }, equipos: [{ serie: 'E78901A2N345678', marca: 'Brother', modelo: 'HL-L5100DN' }, { serie: 'FALTA001', marca: 'Lexmark', modelo: 'MX521' }] };
-const fetchFn = async (_u, init) => (init.headers.authorization === `Bearer ${TOKEN}` ? new Response(JSON.stringify(REMOTO)) : new Response('{}', { status: 401 }));
+const RESUMEN = { cliente: 'Cliente Demo', hoy: '2026-12-22', whatsapp: '54 9 11 3510-4320', periodos: ['2026-09', '2026-10', '2026-11', '2026-12'], equipos: [{ serie: 'E78901A2N345678', marca: 'Brother', modelo: 'HL-L5100DN', color: false, meses: [null, { negro: 900, color: 0 }, { negro: 1000, color: 0 }, { negro: 400, color: 0, hasta: '2026-12-21' }] }] };
+let pedidosResumen = 0;
+const fetchFn = async (u, init) => {
+  if (init.headers.authorization !== `Bearer ${TOKEN}`) return new Response('{}', { status: 401 });
+  if (String(u).endsWith('/api/agente/v1/resumen')) { pedidosResumen += 1; return new Response(JSON.stringify(RESUMEN)); }
+  return new Response(JSON.stringify(REMOTO));
+};
 
-let sims = []; let asis; let tarea = false; let elevado = [];
-const sistema = { tareaInstalada: () => tarea, esAdmin: () => false, abrirVentana() {}, abrirMenuConsola() {}, abrirCarpeta() {}, ejecutarElevado: async (cmd) => { elevado.push(cmd); tarea = cmd === 'instalar'; } };
+let sims = []; let asis; let tarea = false; let elevado = []; const abiertas = []; const arranque = []; let lanzadas = 0;
+const sistema = {
+  tareaInstalada: () => tarea, esAdmin: () => false, abrirVentana() {}, abrirMenuConsola() {}, abrirCarpeta() {}, ejecutarElevado: async (cmd) => { elevado.push(cmd); tarea = cmd === 'instalar'; },
+  abrirUrl: (u) => abiertas.push(u), fijarArranque: (activo) => arranque.push(activo), lanzarBandeja: () => { lanzadas += 1; },
+};
 
 /** Pedido HTTP crudo, para poder mandar un Host distinto. */
 function pedir(url, { method = 'GET', body, host, tipo = 'application/json' } = {}) {
@@ -93,6 +102,29 @@ test('activar y desactivar piden permiso de administrador a Windows', async () =
   sistema.ejecutarElevado = async () => { throw new Error('No se dio el permiso de Windows.'); };
   r = await api('activar', {});
   assert.equal(r.status, 500); assert.match(r.datos.error, /permiso/);
+});
+
+test('ícono al lado del reloj: prendido por defecto, se apaga y se vuelve a prender', async () => {
+  assert.equal((await api('estado')).datos.bandeja, true);
+  sistema.ejecutarElevado = async (cmd) => { tarea = cmd === 'instalar'; };
+  assert.equal((await api('activar', { bandeja: true })).status, 200);
+  assert.deepEqual([arranque.at(-1), lanzadas], [true, 1]);
+  assert.equal((await api('bandeja', { activa: false })).datos.bandeja, false);
+  assert.equal(leerConfig().bandeja, false); assert.equal(arranque.at(-1), false);
+  assert.equal((await api('estado')).datos.bandeja, false);
+  await api('bandeja', { activa: true });
+  assert.deepEqual([leerConfig().bandeja, arranque.at(-1), lanzadas], [true, true, 2]);
+});
+
+test('resumen de las impresoras y pedido por WhatsApp con el mensaje armado', async () => {
+  const r = (await api('resumen')).datos;
+  assert.deepEqual([r.cliente, r.equipos.length, r.equipos[0].meses[2].negro], ['Cliente Demo', 1, 1000]);
+  await api('resumen'); assert.equal(pedidosResumen, 1, 'el resumen se guarda un rato');
+  assert.equal((await api('whatsapp', { texto: '  ' })).status, 400);
+  const texto = 'Hola, necesito toner para la Brother HL-L5100DN (serie E78901A2N345678). Cliente Demo & Cía';
+  assert.equal((await api('whatsapp', { texto })).status, 200);
+  assert.equal(abiertas.at(-1), `https://wa.me/5491135104320?text=${encodeURIComponent(texto)}`);
+  assert.equal(new URL(abiertas.at(-1)).searchParams.get('text'), texto);
 });
 
 test('IPs fijas y diagnóstico de una impresora', async () => {

@@ -11,7 +11,7 @@ import * as escritorio from './escritorio.js';
 import { combinarPerfiles } from './perfiles.js';
 import { enParalelo, esIpv4 } from './red.js';
 import { leerEquipo, leerEstado as leerEstadoEquipo } from './snmp.js';
-import { desinstalarTarea, instalarTarea } from './tarea.js';
+import { desinstalarTarea, instalarTarea, leerMarcaTarea } from './tarea.js';
 import { enVentana, monitorear, relevar, tomar } from './toma.js';
 import { VERSION } from './version.js';
 
@@ -68,7 +68,7 @@ function mensajeAmable(e) {
  * Levanta el servidor del asistente. Devuelve { url, cerrar }.
  * `abrir` abre la ventana; `salirSinLatido` cierra el programa cuando se cierra la ventana.
  */
-export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fetchFn, sistema = escritorio, windows = process.platform === 'win32', alSalir = () => process.exit(0) } = {}) {
+export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fetchFn, sistema = escritorio, windows = process.platform === 'win32', bandeja = false, alSalir = () => process.exit(0) } = {}) {
   const secreto = crypto.randomBytes(18).toString('base64url');
   const html = cargarHtml();
   let ultimoLatido = Date.now();
@@ -81,10 +81,10 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
     return {
       version: VERSION, configurado: Boolean(cfg.token && cfg.erp_url), erp_url: cfg.erp_url || ERP_POR_DEFECTO,
       cliente: est.cliente ?? null, agente: est.agente ?? null, esperados: est.esperados ?? null,
-      tarea: sistema.tareaInstalada(), ultimo_monitoreo: est.ultimo_monitoreo ?? null, ultima_toma: est.ultima_toma ?? null,
+      tarea: sistema.tareaInstalada(), ultimo_monitoreo: est.ultimo_monitoreo ?? null, ultimo_chequeo: est.ultimo_chequeo ?? null, ultima_toma: est.ultima_toma ?? null,
       ultimo_relevamiento: est.ultimo_relevamiento ?? null, resumen: est.resumen ?? null,
       proxima_toma: proximaToma(cfg), en_ventana: enVentana(new Date(), cfg.dias_antes_del_fin),
-      pendientes: leerPendientes().length, ips: cfg.ips, carpeta: CARPETA, windows,
+      pendientes: leerPendientes().length, ips: cfg.ips, bandeja: cfg.bandeja !== false, modo_bandeja: bandeja, carpeta: CARPETA, windows,
     };
   }
 
@@ -132,17 +132,59 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
     return b;
   }
 
-  async function activar() {
+  async function activar({ bandeja: conIcono } = {}) {
     if (!windows) throw new Error('La toma automática se activa en la PC con Windows del cliente.');
     if (sistema.esAdmin()) (sistema.instalarTarea ?? instalarTarea)(); else await sistema.ejecutarElevado('instalar');
     if (!sistema.tareaInstalada()) throw new Error('No se pudo crear la tarea programada. Probá de nuevo; si sigue, avisá a JustPrint.');
     log('Asistente: toma automática activada.');
+    if (conIcono !== undefined) fijarIcono(Boolean(conIcono));
+    return { ok: true };
+  }
+
+  /** Prende o apaga el ícono al lado del reloj: lo anota, lo deja (o no) arrancando con Windows y lo abre ya. */
+  function fijarIcono(activo) {
+    const cfg = leerConfig(); cfg.bandeja = activo; guardarConfig(cfg);
+    const exe = leerMarcaTarea()?.ejecutable ?? null;
+    sistema.fijarArranque?.(activo, exe);
+    if (!bandeja) {
+      // El ícono que esté andando se cierra (puede ser de una versión vieja) y, si va prendido, se abre el de esta.
+      try { process.kill(JSON.parse(fs.readFileSync(path.join(CARPETA, 'bandeja.json'), 'utf8')).pid); } catch { /* no estaba andando */ }
+      if (activo) sistema.lanzarBandeja?.(exe);
+    }
+    log(`Asistente: ícono al lado del reloj ${activo ? 'prendido' : 'apagado'}.`);
+    return { bandeja: activo };
+  }
+
+  // Resumen de las impresoras de JustPrint del cliente (viene del ERP; se guarda un minuto).
+  let resumen = null;
+  async function obtenerResumen(forzar = false) {
+    if (!forzar && resumen && Date.now() - resumen.en < 60000) return resumen.datos;
+    try {
+      const datos = await erp(leerConfig()).resumen();
+      resumen = { en: Date.now(), datos };
+      return datos;
+    } catch (e) { throw Object.assign(new Error(mensajeAmable(e)), { codigo: e.estado === 401 ? 400 : 502 }); }
+  }
+  let revisando = null;
+  function revisar() {
+    if (!revisando) {
+      revisando = monitorear(leerConfig(), { forzar: true, fetchFn }).catch((e) => log(`Revisar: ${e.message}`)).finally(() => { revisando = null; resumen = null; });
+    }
+    return { revisando: true };
+  }
+  async function whatsapp({ texto }) {
+    const t = String(texto ?? '').trim().slice(0, 800);
+    if (!t) throw Object.assign(new Error('Falta el mensaje.'), { codigo: 400 });
+    const num = String((await obtenerResumen()).whatsapp ?? '').replace(/\D/g, '');
+    if (!num) throw new Error('No tenemos el WhatsApp de JustPrint.');
+    sistema.abrirUrl(`https://wa.me/${num}?text=${encodeURIComponent(t)}`);
     return { ok: true };
   }
 
   async function desactivar() {
     if (!windows) throw new Error('Solo en Windows.');
     if (sistema.esAdmin()) (sistema.desinstalarTarea ?? desinstalarTarea)(); else await sistema.ejecutarElevado('desinstalar');
+    sistema.fijarArranque?.(false);
     log('Asistente: toma automática desactivada.');
     return { ok: !sistema.tareaInstalada() };
   }
@@ -186,10 +228,17 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
     'POST /api/consola': () => { sistema.abrirMenuConsola(); return { ok: true }; },
     'POST /api/carpeta': () => { sistema.abrirCarpeta(); return { ok: true }; },
     'POST /api/latido': () => ({ ok: true }),
-    'POST /api/cerrar': () => { setTimeout(salir, 200); return { ok: true }; },
+    'GET /api/resumen': () => obtenerResumen(),
+    'GET /api/revisar': () => ({ revisando: Boolean(revisando) }),
+    'POST /api/revisar': revisar,
+    'POST /api/whatsapp': whatsapp,
+    'POST /api/abrir': ({ vista }) => { sistema.abrirVentana(`${url}${/^[a-z-]{1,20}$/.test(String(vista)) ? `#${vista}` : ''}`); return { ok: true }; },
+    'POST /api/bandeja': ({ activa }) => fijarIcono(Boolean(activa)),
+    'POST /api/bandeja/ocultar': () => { const r = fijarIcono(false); if (bandeja) setTimeout(salir, 500); return r; },
+    'POST /api/cerrar': () => { if (!bandeja) setTimeout(salir, 200); return { ok: true }; }, // con el ícono, el programa sigue
   };
 
-  const ESCRIBEN = new Set(['/api/conectar', '/api/tomar', '/api/monitorear', '/api/ip', '/api/ip/quitar']);
+  const ESCRIBEN = new Set(['/api/conectar', '/api/tomar', '/api/monitorear', '/api/revisar', '/api/ip', '/api/ip/quitar', '/api/bandeja', '/api/bandeja/ocultar']);
   const servidor = http.createServer(async (req, res) => {
     const enviar = (codigo, cuerpo, tipo = 'application/json; charset=utf-8') => {
       res.writeHead(codigo, { 'content-type': tipo, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' });

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CARPETA } from './config.js';
+import { VERSION } from './version.js';
 
 export const NOMBRE_TAREA = 'JustPrint - Toma de contadores';
 
@@ -42,15 +43,34 @@ export function invocacionPropia(...comando) {
   return { ejecutable: exe, args: empaquetado ? comando : [path.resolve(script), ...comando] };
 }
 
-/** Ejecutable y argumentos (en un solo texto) para la tarea programada. */
-export function comandoPropio() {
-  const { ejecutable, args } = invocacionPropia('tarea');
-  return { ejecutable, argumentos: args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ') };
+/**
+ * El .exe queda copiado en la carpeta del agente (C:\ProgramData\JustPrint\Contadores), así la tarea y el ícono siguen
+ * andando aunque el cliente borre el que bajó. Una copia por versión; las viejas se borran si no están en uso.
+ */
+export function ejecutableFijo() {
+  const { ejecutable, args } = invocacionPropia();
+  if (args.length || process.platform !== 'win32') return ejecutable; // corriendo desde el código: node + script
+  const destino = path.join(CARPETA, `agente-contadores-${VERSION}.exe`);
+  try {
+    fs.mkdirSync(CARPETA, { recursive: true });
+    if (path.resolve(ejecutable) !== path.resolve(destino) && !fs.existsSync(destino)) fs.copyFileSync(ejecutable, destino);
+    for (const f of fs.readdirSync(CARPETA)) if (/^agente-contadores-.*\.exe$/i.test(f) && path.join(CARPETA, f) !== destino) try { fs.rmSync(path.join(CARPETA, f)); } catch { /* en uso */ }
+    return destino;
+  } catch { return ejecutable; }
 }
+
+/** Ejecutable y argumentos (en un solo texto) para la tarea programada. */
+export function comandoPropio(ejecutable = null) {
+  const inv = invocacionPropia('tarea');
+  return { ejecutable: ejecutable ?? inv.ejecutable, argumentos: inv.args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ') };
+}
+
+/** Lo que dejó anotado la última instalación (para saber dónde quedó el .exe). */
+export function leerMarcaTarea() { try { return JSON.parse(fs.readFileSync(MARCA_TAREA(), 'utf8')); } catch { return null; } }
 
 export function instalarTarea() {
   if (process.platform !== 'win32') throw new Error('La tarea programada se instala solo en Windows. En Linux usá cron: 0 9,12,15,18 * * * agente-contadores tarea');
-  const { ejecutable, argumentos } = comandoPropio();
+  const { ejecutable, argumentos } = comandoPropio(ejecutableFijo());
   const f = path.join(os.tmpdir(), 'jp-contadores-tarea.xml');
   fs.writeFileSync(f, `﻿${xmlTarea(ejecutable, argumentos)}`, 'utf16le');
   try { schtasks(['/Create', '/TN', NOMBRE_TAREA, '/XML', f, '/F']); } finally { fs.rmSync(f, { force: true }); }
