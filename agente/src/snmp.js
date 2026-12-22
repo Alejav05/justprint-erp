@@ -41,7 +41,7 @@ export function obtener(ip, oids, op = {}, crudo = false) {
 }
 
 /** Recorre un subárbol (para `diagnostico`). */
-export function recorrer(ip, raiz, op = {}, limite = 0) {
+export function recorrer(ip, raiz, op = {}, limite = 0, repeticiones = 20) {
   return new Promise((resolve) => {
     const s = abrir(ip, op); const r = {};
     s.on('error', () => {});
@@ -49,7 +49,7 @@ export function recorrer(ip, raiz, op = {}, limite = 0) {
     const corte = limite ? setTimeout(() => { try { s.close(); } catch { /* ya cerrada */ } resolve(r); }, limite) : null;
     // Los bloques binarios (como los contadores de Brother) se muestran en hexadecimal para poder leerlos.
     const mostrar = (vb) => (Buffer.isBuffer(vb.value) && vb.value.some((b) => (b < 32 && b !== 0 && b !== 10 && b !== 13) || b > 126) ? `hex:${vb.value.toString('hex')}` : valor(vb));
-    s.subtree(raiz, 20, (vbs) => { for (const vb of vbs) { if (snmp.isVarbindError(vb)) continue; const v = mostrar(vb); if (v !== undefined) r[vb.oid] = v; } }, () => { if (corte) clearTimeout(corte); try { s.close(); } catch { /* ya cerrada */ } resolve(r); });
+    s.subtree(raiz, repeticiones, (vbs) => { for (const vb of vbs) { if (snmp.isVarbindError(vb)) continue; const v = mostrar(vb); if (v !== undefined) r[vb.oid] = v; } }, () => { if (corte) clearTimeout(corte); try { s.close(); } catch { /* ya cerrada */ } resolve(r); });
   });
 }
 
@@ -189,10 +189,13 @@ export async function leerEstado(ip, op = {}) {
     obtener(ip, [ESTADO.dispositivo, ESTADO.panel], op).catch(() => ({})),
     obtener(ip, [ESTADO.errores], op, true).catch(() => ({})),
   ]);
+  // Algunos equipos (visto en Brother) no contestan pedidos de muchas filas juntas: se reintenta de a una.
+  let sum = tabla;
+  if (!Object.keys(sum).length) sum = await recorrer(ip, SUMINISTROS, op, limite * 2, 1);
   const colorantes = Object.fromEntries(Object.entries(colTabla).map(([o, v]) => [o.split('.').at(-1), v]));
   const disp = Number(base[ESTADO.dispositivo]);
   return {
-    insumos: armarInsumos(tabla, colorantes),
+    insumos: armarInsumos(sum, colorantes),
     errores: decodificarErrores(crudo[ESTADO.errores]),
     estado: { 2: 'ok', 3: 'advertencia', 4: 'ok', 5: 'error' }[disp] ?? null,
     mensaje: base[ESTADO.panel] ? String(base[ESTADO.panel]).slice(0, 120) : null,
