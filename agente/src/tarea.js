@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { CARPETA } from './config.js';
 
 export const NOMBRE_TAREA = 'JustPrint - Toma de contadores';
 
@@ -34,11 +35,17 @@ export function xmlTarea(ejecutable, argumentos) {
 </Task>`;
 }
 
-/** Ejecutable y argumentos para la tarea: el .exe empaquetado, o node + este script si se corre desde el código. */
-export function comandoPropio() {
+/** Ejecutable y argumentos para correr este mismo programa con un comando: el .exe empaquetado, o node + este script. */
+export function invocacionPropia(...comando) {
   const exe = process.execPath; const script = process.argv[1];
   const empaquetado = !script || path.resolve(script) === path.resolve(exe) || !/\.(c|m)?js$/i.test(script);
-  return empaquetado ? { ejecutable: exe, argumentos: 'tarea' } : { ejecutable: exe, argumentos: `"${path.resolve(script)}" tarea` };
+  return { ejecutable: exe, args: empaquetado ? comando : [path.resolve(script), ...comando] };
+}
+
+/** Ejecutable y argumentos (en un solo texto) para la tarea programada. */
+export function comandoPropio() {
+  const { ejecutable, args } = invocacionPropia('tarea');
+  return { ejecutable, argumentos: args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ') };
 }
 
 export function instalarTarea() {
@@ -48,6 +55,17 @@ export function instalarTarea() {
   fs.writeFileSync(f, `﻿${xmlTarea(ejecutable, argumentos)}`, 'utf16le');
   execFileSync('schtasks', ['/Create', '/TN', NOMBRE_TAREA, '/XML', f, '/F'], { stdio: 'inherit' });
   fs.rmSync(f, { force: true });
+  try { abrirPermisosCarpeta(); } catch { /* no es grave: el asistente lo vuelve a pedir si hace falta */ }
+}
+
+/**
+ * Deja que los usuarios de la PC modifiquen la carpeta del agente. La tarea corre como SYSTEM y sus archivos quedan a
+ * nombre de SYSTEM; sin esto, el asistente (que corre sin permisos de administrador) no podría actualizarlos.
+ */
+export function abrirPermisosCarpeta() {
+  if (process.platform !== 'win32') return;
+  fs.mkdirSync(CARPETA, { recursive: true });
+  execFileSync('icacls', [CARPETA, '/grant', '*S-1-5-32-545:(OI)(CI)M', '/T', '/C', '/Q'], { stdio: 'ignore', windowsHide: true });
 }
 
 export function desinstalarTarea() {

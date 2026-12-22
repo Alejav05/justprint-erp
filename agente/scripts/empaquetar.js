@@ -8,12 +8,19 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { armarHtml } from '../src/asistente.js';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(raiz, 'dist'); fs.mkdirSync(dist, { recursive: true });
 const salida = path.join(dist, 'agente-contadores.exe');
 
-await build({ entryPoints: [path.join(raiz, 'src/index.js')], bundle: true, platform: 'node', format: 'cjs', target: 'node20', outfile: path.join(dist, 'agente.cjs'), logLevel: 'warning' });
+// La pantalla del asistente (con logos y fuente) va adentro del .exe.
+const dirAsistente = path.join(raiz, 'asistente');
+const html = armarHtml((n) => fs.readFileSync(path.join(dirAsistente, n), n.endsWith('.html') ? 'utf8' : undefined));
+await build({
+  entryPoints: [path.join(raiz, 'src/index.js')], bundle: true, platform: 'node', format: 'cjs', target: 'node20', outfile: path.join(dist, 'agente.cjs'), logLevel: 'warning',
+  define: { __ASISTENTE_HTML__: JSON.stringify(html) }, logOverride: { 'empty-import-meta': 'silent' },
+});
 
 const sea = path.join(dist, 'sea-config.json');
 fs.writeFileSync(sea, JSON.stringify({ main: path.join(dist, 'agente.cjs'), output: path.join(dist, 'agente.blob'), disableExperimentalSEAWarning: true, useCodeCache: false, useSnapshot: false }));
@@ -33,6 +40,12 @@ if (!nodeWin) {
     execFileSync('unzip', ['-q', '-o', zip, `node-${v}-win-x64/node.exe`, '-d', dist], { stdio: 'inherit' });
   }
 }
-fs.copyFileSync(nodeWin, salida);
+// Copia de node.exe con el ícono de JustPrint (necesita Python con LIEF: pip install lief). Si no está, queda el de Node.
+try {
+  execFileSync(process.env.PYTHON ?? 'python3', [path.join(raiz, 'scripts/icono.py'), nodeWin, path.join(dirAsistente, 'icono.ico'), salida], { stdio: 'inherit' });
+} catch {
+  console.log('Aviso: no se pudo poner el ícono de JustPrint (falta Python con LIEF). El .exe queda con el ícono de Node.');
+  fs.copyFileSync(nodeWin, salida);
+}
 execFileSync(process.execPath, [path.join(raiz, 'node_modules/postject/dist/cli.js'), salida, 'NODE_SEA_BLOB', path.join(dist, 'agente.blob'), '--sentinel-fuse', 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2'], { stdio: 'inherit' });
 console.log(`Listo: ${salida} (${(fs.statSync(salida).size / 1048576).toFixed(1)} MB)`);

@@ -6,13 +6,18 @@ import { crearErp, ErrorErp } from './erp.js';
 import { ARBOLES_DIAGNOSTICO, combinarPerfiles } from './perfiles.js';
 import { esIpv4, expandirCidr } from './red.js';
 import { leerEquipo, recorrer } from './snmp.js';
-import { desinstalarTarea, instalarTarea, NOMBRE_TAREA } from './tarea.js';
+import { abrirPermisosCarpeta, desinstalarTarea, instalarTarea, NOMBRE_TAREA } from './tarea.js';
 import { monitorear, relevar, tomar } from './toma.js';
 import { VERSION } from './version.js';
+import { asistenteYaAbierto, ERP_POR_DEFECTO, iniciarAsistente } from './asistente.js';
+import { relanzarSinConsola } from './escritorio.js';
 
 const AYUDA = `Agente de toma de contadores JustPrint v${VERSION}
 
 Uso: agente-contadores <comando> [opciones]
+
+  (sin comando) Abre el asistente con ventana: conectar, buscar impresoras y activar la toma automática.
+  menu         El menú de consola de siempre, con todas las opciones técnicas.
 
   configurar   Guarda la dirección del ERP, el token y (opcional) las redes a recorrer.
                --url https://erp.justprint.com.ar --token jpa_... [--redes 192.168.1.0/24,10.0.0.0/24] [--ips 10.1.1.20] [--comunidad public]
@@ -43,7 +48,7 @@ function tabla(equipos) {
   console.table(equipos.map((e) => ({ IP: e.ip, Marca: e.marca ?? '?', Modelo: e.modelo ?? '', Tipo: e.es_color == null ? '?' : e.es_color ? 'color' : 'mono', Serie: e.serie ?? '', Negro: e.negro ?? '', Color: e.color ?? '', Total: e.total ?? '' })));
 }
 
-export const ERP_POR_DEFECTO = 'https://erp.justprint.com.ar';
+export { ERP_POR_DEFECTO };
 const SIN_REDES = /^(0|no|ninguna|-)?$/i;
 
 async function configurar(o, preguntarCon = null) {
@@ -125,16 +130,25 @@ async function main() {
     case 'diagnostico': return diagnostico(resto[0], cfg);
     case 'instalar': instalarTarea(); console.log(`Tarea "${NOMBRE_TAREA}" creada: corre a diario y toma solo a fin de mes.`); return;
     case 'desinstalar': desinstalarTarea(); console.log('Tarea borrada.'); return;
+    case 'permisos': abrirPermisosCarpeta(); return;
     case 'estado': console.log({ ...cfg, token: cfg.token ? `…${cfg.token.slice(-6)}` : '(sin token)' }, `\nPendientes de envío: ${leerPendientes().length}`); return;
     case '--version': case 'version': console.log(VERSION); return;
     case 'ayuda': case '--help': case '-h': console.log(AYUDA); return;
-    default: return menu();
+    case 'menu': return menu();
+    case 'asistente': if (await asistenteYaAbierto()) return; await iniciarAsistente(); return;
+    case undefined:
+      // Doble clic: se relanza sin consola para que no quede una pantalla negra atrás de la ventana.
+      if (process.platform === 'win32') { relanzarSinConsola('asistente'); return; }
+      if (await asistenteYaAbierto()) return;
+      { const { url } = await iniciarAsistente(); console.log(`Asistente abierto en ${url}`); }
+      return;
+    default: console.log(`No conozco el comando "${cmd}".\n`); console.log(AYUDA); process.exitCode = 1;
   }
 }
 
 const ESTADOS = { aprobada: 'cargada en el ERP', a_revisar: 'quedó a revisar en el ERP', rechazada: 'rechazada', no_registrado: 'no es un equipo de JustPrint de este cliente', prueba: 'prueba' };
 
-/** Con doble clic (sin comando) se abre un menú y la ventana espera antes de cerrarse. */
+/** Menú de consola (agente-contadores menu): todas las opciones técnicas. */
 async function menu() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   let cerrado = false; rl.on('close', () => { cerrado = true; });
