@@ -99,7 +99,7 @@ const ICONOS = {
 };
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.04.4'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.22.1'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const MENU = [
   { ruta: 'inicio', texto: 'Inicio' },
   { ruta: 'notificaciones', texto: 'Notificaciones' },
@@ -1623,7 +1623,7 @@ const rem = crearRemitos({ h, vaciar, api, fecha, cuando, chip, puede, cargando,
 const eqn = crearEquiposNegocio({ h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso: toast, navegar: () => navegar() });
 const cst = crearCostos({ h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
 const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, mesCorto, cajon: cajonLateral, chipTicket });
-const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha });
+const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, cajon: cajonLateral });
 const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
 const mon = crearMonitoreo({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha });
 const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });

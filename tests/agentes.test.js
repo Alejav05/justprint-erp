@@ -38,6 +38,24 @@ test('solo quien administra agentes los da de alta, y el token se entrega una ve
   assert.match(token, /^jpa_/);
   const lista = (await dir.llamar('GET', '/api/contadores/agentes')).json();
   assert.equal(lista.length, 1); assert.equal(lista[0].token_hash, undefined, 'el hash del token no sale de la base');
+  assert.equal(lista[0].token_cifrado, undefined); assert.equal(lista[0].token_visible, true);
+});
+
+test('quien administra agentes puede volver a ver el token completo; los viejos sin cifrar piden uno nuevo', async () => {
+  const dir = await entrar(ctx.app, 'direccion@demo.local');
+  const tec = await entrar(ctx.app, 'matias@demo.local');
+  const a = await ctx.db('agentes_contadores').first();
+  assert.notEqual(a.token_cifrado, token, 'no se guarda en claro');
+  assert.equal((await tec.llamar('GET', `/api/contadores/agentes/${a.id}/token`)).statusCode, 403);
+  const r = await dir.llamar('GET', `/api/contadores/agentes/${a.id}/token`);
+  assert.equal(r.statusCode, 200); assert.equal(r.json().token, token);
+  assert.ok(await ctx.db('audit_log').where({ tabla: 'agentes_contadores', registro_id: String(a.id), accion: 'otro' }).first(), 'queda auditado');
+  // Un agente creado antes de este cambio (solo hash): no se puede ver.
+  const viejo = a.token_cifrado;
+  await ctx.db('agentes_contadores').where({ id: a.id }).update({ token_cifrado: null });
+  const v = await dir.llamar('GET', `/api/contadores/agentes/${a.id}/token`);
+  assert.deepEqual([v.statusCode, v.json().error], [404, 'token_no_disponible']);
+  await ctx.db('agentes_contadores').where({ id: a.id }).update({ token_cifrado: viejo });
 });
 
 test('el agente se identifica con su token y recibe los equipos que se esperan del cliente', async () => {
@@ -157,6 +175,14 @@ test('un agente desactivado o con token renovado deja de entrar', async () => {
   const nuevo = (await dir.llamar('POST', `/api/contadores/agentes/${id}/token`)).json().token;
   assert.equal((await agente('GET', '/api/agente/v1/config')).statusCode, 401);
   assert.equal((await agente('GET', '/api/agente/v1/config', null, nuevo)).statusCode, 200);
+  assert.equal((await dir.llamar('GET', `/api/contadores/agentes/${id}/token`)).json().token, nuevo, 'se ve el token nuevo');
   await dir.llamar('PATCH', `/api/contadores/agentes/${id}`, { activo: false });
   assert.equal((await agente('GET', '/api/agente/v1/config', null, nuevo)).statusCode, 401);
+});
+
+test('el cifrado de secretos va y vuelve, y un dato alterado no se descifra', async () => {
+  const { cifrar, descifrar } = await import('../src/lib/secreto.js');
+  const c = cifrar('jpa_abc'); assert.equal(descifrar(c), 'jpa_abc'); assert.notEqual(cifrar('jpa_abc'), c, 'cada vez con otro IV');
+  const partes = c.split('.'); partes[3] = Buffer.from('otro').toString('base64url');
+  assert.equal(descifrar(partes.join('.')), null); assert.equal(descifrar('basura'), null);
 });
