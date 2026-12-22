@@ -1,6 +1,6 @@
 // Toma mensual de contadores: por período, cada equipo con su lectura anterior, lo que se carga y el consumo resultante.
 export function crearContadores(U) {
-  const { h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso, fecha } = U;
+  const { h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso, fecha, cajon } = U;
 
   const ERR = {
     contador_menor_al_anterior: 'Es menor que la lectura anterior.', contador_mayor_al_siguiente: 'Es mayor que una lectura posterior ya cargada.',
@@ -262,20 +262,55 @@ export function crearContadores(U) {
             h('td', { 'data-rotulo': 'Última conexión' }, a.activo ? hace(a.ultima_conexion) : chip('Desactivado', 'malo'), a.ultima_ip && h('div', { class: 'apoyo' }, a.ultima_ip)),
             h('td', { 'data-rotulo': 'Lecturas' }, `${a.lecturas.aprobada ?? 0} cargadas${a.lecturas.prueba ? ` · ${a.lecturas.prueba} de prueba` : ''}`, (a.lecturas.a_revisar ?? 0) ? h('div', null, chip(`${a.lecturas.a_revisar} a revisar`, 'aviso')) : null),
             h('td', null, puedeAdministrar && h('div', { style: 'display:flex;gap:6px' },
-              h('button', { type: 'button', class: 'btn-texto', onclick: async () => {
-                if (!confirm('El token actual deja de funcionar en el acto. Vas a tener que cargar el nuevo en el agente. ¿Seguís?')) return;
-                const r = await api(`/api/contadores/agentes/${a.id}/token`, { metodo: 'POST' }).catch(() => null);
-                if (r) mostrarToken(a.cliente, a.nombre, r.token);
-              } }, 'Nuevo token'),
+              h('button', { type: 'button', class: 'btn-texto', onclick: () => panelToken(a, 'ver') }, 'Ver token'),
+              h('button', { type: 'button', class: 'btn-texto', onclick: () => panelToken(a, 'nuevo') }, 'Nuevo token'),
               h('button', { type: 'button', class: 'btn-texto', onclick: async () => { await api(`/api/contadores/agentes/${a.id}`, { metodo: 'PATCH', cuerpo: { activo: !a.activo } }).catch(() => null); pintarLista(); } }, a.activo ? 'Desactivar' : 'Activar')))))))
           : h('p', { class: 'apoyo' }, 'Todavía no hay agentes. Dá de alta uno por cliente (o por sede, si tienen redes separadas).')));
+    }
+
+    /** Cajón para ver el token completo o generar uno nuevo (con confirmación). */
+    function panelToken(a, modo) {
+      cajon(`Token de ${a.nombre} · ${a.cliente}`, (cerrar) => {
+        const caja = h('div');
+        const error = (t) => h('div', { class: 'error', role: 'alert' }, t);
+        const mostrar = (token, nuevo) => {
+          const campo = h('input', { type: 'text', readonly: true, value: token, style: 'width:100%;font-family:monospace;font-size:14px', 'aria-label': 'Token del agente', onfocus: (ev) => ev.target.select() });
+          vaciar(caja);
+          if (nuevo) caja.append(h('div', { class: 'ok-caja' }, 'Token nuevo generado. El anterior ya no funciona.'));
+          caja.append(
+            h('p', null, 'Pegalo en el agente: al abrir el programa, en el paso ', h('b', null, 'Conectar'), '.'),
+            campo,
+            h('div', { style: 'margin-top:10px;display:flex;gap:8px;flex-wrap:wrap' },
+              h('button', { type: 'button', class: 'btn btn-principal', onclick: () => { campo.select(); navigator.clipboard?.writeText(token); aviso('Token copiado'); } }, 'Copiar'),
+              h('button', { type: 'button', class: 'btn', onclick: cerrar }, 'Cerrar')));
+        };
+        const confirmar = (texto) => vaciar(caja).append(
+          h('p', null, texto),
+          h('p', null, `El token actual (…${a.token_pista}) deja de funcionar en el acto: el agente de esa PC no va a poder mandar lecturas hasta que le cargues el nuevo.`),
+          h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+            h('button', { type: 'button', class: 'btn btn-principal', onclick: async (ev) => {
+              ev.target.disabled = true;
+              try { const r = await api(`/api/contadores/agentes/${a.id}/token`, { metodo: 'POST' }); mostrar(r.token, true); pintarLista(); } catch (e) { if (e.message === 'sesion') return; ev.target.disabled = false; caja.append(error('No se pudo generar el token nuevo.')); }
+            } }, 'Sí, generar uno nuevo'),
+            h('button', { type: 'button', class: 'btn', onclick: cerrar }, 'Cancelar')));
+        if (modo === 'nuevo') confirmar('¿Generar un token nuevo para este agente?');
+        else {
+          caja.append(cargando());
+          api(`/api/contadores/agentes/${a.id}/token`).then((r) => mostrar(r.token, false)).catch((e) => {
+            if (e.message === 'sesion') return;
+            if (e.message === 'token_no_disponible') confirmar('Este token se creó antes de que el ERP pudiera volver a mostrarlo, así que no se puede ver. Para tenerlo a mano, generá uno nuevo.');
+            else vaciar(caja).append(error('No se pudo leer el token.'));
+          });
+        }
+        return caja;
+      });
     }
 
     function mostrarToken(cliente, nombre, token) {
       const campo = h('input', { type: 'text', readonly: true, value: token, style: 'width:100%;font-family:monospace', 'aria-label': 'Token del agente' });
       vaciar(alta).append(h('div', { class: 'tarjeta', role: 'alert', style: 'margin-top:16px' },
         h('h2', null, `Token de ${nombre} · ${cliente}`),
-        h('p', null, 'Copialo ahora: no se vuelve a mostrar. En la PC del cliente, al instalar el agente, pegalo cuando lo pida (o usá ', h('code', null, 'agente-contadores configurar'), ').'),
+        h('p', null, 'Copialo y pegalo en la PC del cliente, en el paso Conectar del agente. Si lo necesitás después, está en Ver token.'),
         campo, h('div', { style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { campo.select(); navigator.clipboard?.writeText(token); aviso('Token copiado'); } }, 'Copiar'),
           ' ', h('button', { type: 'button', class: 'btn-texto', onclick: () => { vaciar(alta); pintarAlta(); } }, 'Listo, ya lo copié'))));
       pintarLista();
