@@ -1,5 +1,6 @@
-// Tarea programada de Windows: corre todos los días a las 9 y repite cada 3 horas hasta las 21.
-// Si la PC estaba apagada a esa hora, corre apenas se prende (StartWhenAvailable). Fuera de fin de mes no hace nada.
+// Tarea programada: corre todos los días a las 9 y repite cada 3 horas. Fuera de fin de mes no hace nada.
+// Windows: Programador de tareas, como SYSTEM. Si la PC estaba apagada a esa hora, corre apenas se prende.
+// Mac: un LaunchDaemon de launchd (corre como root aunque nadie inicie sesión; al despertar corre lo que se perdió).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +9,9 @@ import { CARPETA } from './config.js';
 import { VERSION } from './version.js';
 
 export const NOMBRE_TAREA = 'JustPrint - Toma de contadores';
+export const ETIQUETA_MAC = 'ar.com.justprint.contadores';
+export const PLIST_MAC = `/Library/LaunchDaemons/${ETIQUETA_MAC}.plist`;
+const esMac = process.platform === 'darwin';
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -49,12 +53,16 @@ export function invocacionPropia(...comando) {
  */
 export function ejecutableFijo() {
   const { ejecutable, args } = invocacionPropia();
-  if (args.length || process.platform !== 'win32') return ejecutable; // corriendo desde el código: node + script
-  const destino = path.join(CARPETA, `agente-contadores-${VERSION}.exe`);
+  if (args.length || !['win32', 'darwin'].includes(process.platform)) return ejecutable; // corriendo desde el código: node + script
+  const destino = path.join(CARPETA, `agente-contadores-${VERSION}${esMac ? '' : '.exe'}`);
   try {
     fs.mkdirSync(CARPETA, { recursive: true });
-    if (path.resolve(ejecutable) !== path.resolve(destino) && !fs.existsSync(destino)) fs.copyFileSync(ejecutable, destino);
-    for (const f of fs.readdirSync(CARPETA)) if (/^agente-contadores-.*\.exe$/i.test(f) && path.join(CARPETA, f) !== destino) try { fs.rmSync(path.join(CARPETA, f)); } catch { /* en uso */ }
+    if (path.resolve(ejecutable) !== path.resolve(destino) && !fs.existsSync(destino)) {
+      fs.copyFileSync(ejecutable, destino);
+      // En Mac la copia hereda la marca de "bajado de internet" y la Mac no la dejaría correr sola.
+      if (esMac) { fs.chmodSync(destino, 0o755); try { execFileSync('xattr', ['-c', destino], { stdio: 'ignore' }); } catch { /* sin marca */ } }
+    }
+    for (const f of fs.readdirSync(CARPETA)) if (/^agente-contadores-[\d.]+(\.exe)?$/i.test(f) && path.join(CARPETA, f) !== destino) try { fs.rmSync(path.join(CARPETA, f)); } catch { /* en uso */ }
     return destino;
   } catch { return ejecutable; }
 }
@@ -68,7 +76,39 @@ export function comandoPropio(ejecutable = null) {
 /** Lo que dejó anotado la última instalación (para saber dónde quedó el .exe). */
 export function leerMarcaTarea() { try { return JSON.parse(fs.readFileSync(MARCA_TAREA(), 'utf8')); } catch { return null; } }
 
+/** El LaunchDaemon de Mac: misma agenda que la tarea de Windows (9, 12, 15 y 18 h) y una corrida al arrancar la Mac. */
+export function plistTarea(ejecutable, args) {
+  const xml = (s) => esc(String(s));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${ETIQUETA_MAC}</string>
+  <key>ProgramArguments</key>
+  <array>${[ejecutable, ...args].map((a) => `<string>${xml(a)}</string>`).join('')}</array>
+  <key>StartCalendarInterval</key>
+  <array>${[9, 12, 15, 18].map((h) => `<dict><key>Hour</key><integer>${h}</integer><key>Minute</key><integer>0</integer></dict>`).join('')}</array>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>/dev/null</string>
+</dict>
+</plist>
+`;
+}
+
+function instalarTareaMac() {
+  const exe = ejecutableFijo(); const { args } = invocacionPropia('tarea');
+  abrirPermisosCarpeta();
+  fs.writeFileSync(PLIST_MAC, plistTarea(exe, args), { mode: 0o644 }); fs.chmodSync(PLIST_MAC, 0o644);
+  try { execFileSync('launchctl', ['bootout', `system/${ETIQUETA_MAC}`], { stdio: 'ignore' }); } catch { /* no estaba cargada */ }
+  try { execFileSync('launchctl', ['bootstrap', 'system', PLIST_MAC], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
+    throw new Error(`launchctl: ${String(e.stderr || e.message).trim().split(/\r?\n/)[0]}`);
+  }
+  try { fs.writeFileSync(MARCA_TAREA(), JSON.stringify({ instalada: new Date().toISOString(), ejecutable: exe })); } catch { /* sin permisos */ }
+}
+
 export function instalarTarea() {
+  if (esMac) return instalarTareaMac();
   if (process.platform !== 'win32') throw new Error('La tarea programada se instala solo en Windows. En Linux usá cron: 0 9,12,15,18 * * * agente-contadores tarea');
   const { ejecutable, argumentos } = comandoPropio(ejecutableFijo());
   const f = path.join(os.tmpdir(), 'jp-contadores-tarea.xml');
@@ -95,12 +135,18 @@ function schtasks(args) {
  * nombre de SYSTEM; sin esto, el asistente (que corre sin permisos de administrador) no podría actualizarlos.
  */
 export function abrirPermisosCarpeta() {
+  if (esMac) { fs.mkdirSync(CARPETA, { recursive: true, mode: 0o777 }); execFileSync('chmod', ['-R', 'a+rwX', path.dirname(CARPETA)], { stdio: 'ignore' }); return; }
   if (process.platform !== 'win32') return;
   fs.mkdirSync(CARPETA, { recursive: true });
   execFileSync('icacls', [CARPETA, '/grant', '*S-1-5-32-545:(OI)(CI)M', '/T', '/C', '/Q'], { stdio: 'ignore', windowsHide: true });
 }
 
 export function desinstalarTarea() {
-  if (process.platform !== 'win32') throw new Error('Solo en Windows.');
+  if (esMac) {
+    try { execFileSync('launchctl', ['bootout', `system/${ETIQUETA_MAC}`], { stdio: 'ignore' }); } catch { /* no estaba cargada */ }
+    fs.rmSync(PLIST_MAC, { force: true }); fs.rmSync(MARCA_TAREA(), { force: true });
+    return;
+  }
+  if (process.platform !== 'win32') throw new Error('Solo en Windows o Mac.');
   try { schtasks(['/Delete', '/TN', NOMBRE_TAREA, '/F']); } finally { fs.rmSync(MARCA_TAREA(), { force: true }); }
 }

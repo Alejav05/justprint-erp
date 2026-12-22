@@ -266,7 +266,7 @@ body.mini{background:#f7f9fb}
     <li><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M6 17H4v-7h16v7h-2M7 14h10v6H7z"/></svg></span><div><b>Los últimos días del mes</b><span>Toma los contadores para la factura. Si la PC está apagada, reintenta hasta el día 10.</span></div></li>
    </ul>
    <p class="nota">Funciona con la PC prendida, aunque nadie haya iniciado sesión. Corre en segundo plano, sin abrir ventanas.</p>
-   <label class="opcion oculto" id="opIcono"><input type="checkbox" id="conIcono" checked><span><b>Mostrar el ícono de JustPrint al lado del reloj</b><span>Para ver de un vistazo cómo están las impresoras y pedir toner o un técnico por WhatsApp. No muestra avisos. Si lo apagás, todo sigue funcionando igual.</span></span></label>
+   <label class="opcion oculto" id="opIcono"><input type="checkbox" id="conIcono" checked><span><b id="opIconoTit">Mostrar el ícono de JustPrint al lado del reloj</b><span>Para ver de un vistazo cómo están las impresoras y pedir toner o un técnico por WhatsApp. No muestra avisos. Si lo apagás, todo sigue funcionando igual.</span></span></label>
    <div class="caja mal oculto" id="actMal"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6v8M12 18v.5"/></svg></span><div><b>No se pudo activar</b><p id="actMalTxt"></p></div></div>
    <div class="pie"><button class="btn" data-ir="2">Atrás</button><button class="btn prim" id="activar">Activar</button></div>
   </section>
@@ -309,7 +309,7 @@ body.mini{background:#f7f9fb}
      <section><h3>Monitoreo</h3><p>Manda ahora toner, errores y contadores del día al panel Monitoreo. No factura.</p><button class="btn chico" id="tMon">Mandar estado ahora</button><div class="res" id="tMonRes"></div></section>
      <section><h3>Diagnóstico de una impresora</h3><p>Lee una impresora por su IP y muestra lo que informa.</p><div class="campo corto"><input id="tDiagIp" placeholder="192.168.1.50" inputmode="decimal"><button class="btn chico" id="tDiag">Leer</button></div><div class="res" id="tDiagRes"></div></section>
      <section><h3>Impresoras en esta red</h3><p>Busca todas las impresoras de la red, también las que no son de JustPrint.</p><button class="btn chico" id="tBuscar">Buscar en la red</button><div class="lista" id="lista2" style="margin-top:10px"></div><div id="tBuscarRes"></div></section>
-     <section><h3>Ícono al lado del reloj</h3><p>Muestra el estado de las impresoras y los botones para pedir por WhatsApp. No muestra avisos.</p><label class="opcion" style="margin:0"><input type="checkbox" id="tIcono"><span><b>Mostrar el ícono</b></span></label><div class="res" id="tIconoRes"></div></section>
+     <section><h3 id="tIconoTit">Ícono al lado del reloj</h3><p>Muestra el estado de las impresoras y los botones para pedir por WhatsApp. No muestra avisos.</p><label class="opcion" style="margin:0"><input type="checkbox" id="tIcono"><span><b>Mostrar el ícono</b></span></label><div class="res" id="tIconoRes"></div></section>
      <section><h3>IPs fijas</h3><p>Para impresoras en otra red que la búsqueda no encuentra.</p><div class="campo corto"><input id="tIp" placeholder="10.0.5.20" inputmode="decimal"><button class="btn chico" id="tIpAgregar">Agregar</button></div><div class="ips" id="tIps"></div></section>
     </div>
     <div class="acciones" style="margin-top:14px">
@@ -384,6 +384,16 @@ function preguntar(titulo, texto, si) {
 }
 
 let estado = {};
+// Textos que cambian entre Windows y Mac.
+const TX = () => (estado.mac
+  ? { permiso: 'La Mac te va a pedir la contraseña de un administrador: escribila y tocá <b>Aceptar</b>.', esperando: 'Esperando la contraseña de la Mac…', donde: 'en la barra de arriba', pide: 'La Mac va a pedir la contraseña.', equipo: 'esta Mac' }
+  : { permiso: 'Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.', esperando: 'Esperando el permiso de Windows…', donde: 'al lado del reloj', pide: 'Windows va a pedir permiso.', equipo: 'esta PC' });
+function textosDelSistema() {
+  if (!estado.mac) return;
+  $('opIconoTit').textContent = 'Mostrar el ícono de JustPrint en la barra de arriba';
+  $('tIconoTit').textContent = 'Ícono en la barra de arriba';
+  document.querySelectorAll('.nota').forEach((n) => { n.textContent = n.textContent.replace('con la PC prendida', 'con la Mac prendida'); });
+}
 const pasos = [...document.querySelectorAll('.paso')]; const items = [...document.querySelectorAll('#pasos li')];
 let actual = -1;
 function ir(n) {
@@ -488,7 +498,7 @@ function prepararActivar() {
   li.forEach((x) => x.classList.toggle('hecho', Boolean(estado.tarea)));
   $('activar').textContent = estado.tarea ? 'Siguiente' : 'Activar';
   ver($('opIcono'), Boolean(estado.windows)); $('conIcono').checked = estado.bandeja !== false;
-  $('actLead').innerHTML = estado.tarea ? 'Ya estaba activado en esta PC. Solo elegí si querés el ícono al lado del reloj y seguí.' : 'Al tocar <b>Activar</b> queda haciendo las dos cosas. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.';
+  $('actLead').innerHTML = estado.tarea ? `Ya estaba activado en ${TX().equipo}. Solo elegí si querés el ícono ${TX().donde} y seguí.` : `Al tocar <b>Activar</b> queda haciendo las dos cosas. ${TX().permiso}`;
 }
 $('activar').onclick = async () => {
   const conIcono = estado.windows ? $('conIcono').checked : undefined;
@@ -496,7 +506,7 @@ $('activar').onclick = async () => {
     if (conIcono !== undefined && conIcono !== (estado.bandeja !== false)) await api('bandeja', { activa: conIcono }).catch(() => {});
     return ir(4);
   }
-  const b = $('activar'); ver($('actMal'), false); b.disabled = true; b.textContent = 'Esperando el permiso de Windows…';
+  const b = $('activar'); ver($('actMal'), false); b.disabled = true; b.textContent = TX().esperando;
   try {
     await api('activar', { bandeja: conIcono });
     estado.tarea = true;
@@ -607,7 +617,7 @@ $('panRevisar').onclick = () => revisarAhora($('panRevisar'), panel);
 $('tBuscar').onclick = () => buscar($('lista2'), $('tBuscarRes'), false);
 $('tIcono').onchange = async () => {
   $('tIconoRes').textContent = '';
-  try { await api('bandeja', { activa: $('tIcono').checked }); $('tIconoRes').textContent = $('tIcono').checked ? 'Listo, el ícono aparece al lado del reloj.' : 'Listo, se ocultó el ícono.'; } catch (e) { $('tIconoRes').textContent = e.message; }
+  try { await api('bandeja', { activa: $('tIcono').checked }); $('tIconoRes').textContent = $('tIcono').checked ? `Listo, el ícono aparece ${TX().donde}.` : 'Listo, se ocultó el ícono.'; } catch (e) { $('tIconoRes').textContent = e.message; }
 };
 
 // Pedir toner o técnico por WhatsApp: se elige la impresora (y en las color, qué toner).
@@ -704,7 +714,7 @@ $('tDiag').onclick = () => accion($('tDiag'), $('tDiagRes'), async () => {
 $('tConsola').onclick = () => api('consola', {}).catch((e) => preguntar('No se pudo', e.message, 'Entendido'));
 $('tCarpeta').onclick = () => api('carpeta', {}).catch(() => {});
 $('tDesactivar').onclick = async () => {
-  if (!(await preguntar('¿Desactivar la toma automática?', 'Esta PC deja de mandar los contadores a fin de mes y el estado diario. Windows va a pedir permiso.', 'Desactivar'))) return;
+  if (!(await preguntar('¿Desactivar la toma automática?', `${TX().equipo.replace(/^e/, 'E')} deja de mandar los contadores a fin de mes y el estado diario. ${TX().pide}`, 'Desactivar'))) return;
   try { await api('desactivar', {}); } catch (e) { await preguntar('No se pudo desactivar', e.message, 'Entendido'); }
   panel();
 };
@@ -721,7 +731,8 @@ document.querySelectorAll('.cerrar').forEach((b) => { b.onclick = async () => { 
   try { estado = await api('estado'); } catch { estado = {}; }
   ir(estado.configurado && (estado.tarea || vista) ? 5 : 0);
   if (/^pedir-(toner|tecnico)$/.test(vista) && estado.configurado) abrirPedido(vista.slice(6));
-  if (!estado.windows) $('listoTxt').textContent = 'Listo. En Windows la toma automática queda activada; en este equipo, programala con cron.';
+  textosDelSistema();
+  if (!estado.windows) $('listoTxt').textContent = 'Listo. En Windows o Mac la toma automática queda activada; en este equipo, programala con cron.';
   else if (estado.proxima_toma) $('listoTxt').textContent = `Podés cerrar esta ventana. El programa sigue trabajando solo. ${estado.proxima_toma === 'hoy' ? 'La toma de contadores empieza hoy.' : `La primera toma de contadores va a ser el ${estado.proxima_toma}.`}`;
 })();
 }

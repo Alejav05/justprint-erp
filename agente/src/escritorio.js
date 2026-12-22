@@ -1,15 +1,21 @@
-// Lo que el asistente necesita de Windows: abrir su ventana, pedir permiso de administrador y mirar la tarea programada.
+// Lo que el asistente necesita del sistema (Windows o Mac): abrir su ventana, pedir permiso de administrador y mirar la tarea programada.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CARPETA } from './config.js';
-import { invocacionPropia as comandoCon, marcaTareaInstalada, NOMBRE_TAREA } from './tarea.js';
+import { invocacionPropia as comandoCon, marcaTareaInstalada, NOMBRE_TAREA, PLIST_MAC } from './tarea.js';
 
 const esWindows = process.platform === 'win32';
+const esMac = process.platform === 'darwin';
+/** Texto entre comillas para AppleScript. */
+const comillasAs = (t) => `"${String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+/** Texto entre comillas simples para la terminal (sh). */
+const comillasSh = (t) => `'${String(t).replace(/'/g, "'\\''")}'`;
 
 /** ¿Está creada la tarea programada? */
 export function tareaInstalada() {
+  if (esMac) return fs.existsSync(PLIST_MAC);
   if (!esWindows) return false;
   // Sin permisos de administrador, schtasks no muestra una tarea que corre como SYSTEM: se mira también la marca.
   try { execFileSync('schtasks', ['/Query', '/TN', NOMBRE_TAREA], { stdio: 'ignore', windowsHide: true }); return true; } catch { return marcaTareaInstalada(); }
@@ -28,7 +34,8 @@ const comillas = (s) => `'${String(s).replace(/'/g, "''")}'`;
  * Espera a que termine. Si la persona toca "No" en el cartel de Windows, falla con un mensaje claro.
  */
 export function ejecutarElevado(...args) {
-  if (!esWindows) return Promise.reject(new Error('Solo en Windows.'));
+  if (esMac) return ejecutarElevadoMac(...args);
+  if (!esWindows) return Promise.reject(new Error('Solo en Windows o Mac.'));
   const { ejecutable, args: a } = comandoCon(...args);
   const lista = a.map((x) => comillas(/\s/.test(x) ? `"${x}"` : x)).join(',');
   // Con -Verb RunAs, ExitCode llega vacío salvo que se tome el Handle antes de esperar.
@@ -42,8 +49,27 @@ export function ejecutarElevado(...args) {
   });
 }
 
+/** En Mac: el cartel de la Mac pide la contraseña de un administrador y corre el comando como root. */
+function ejecutarElevadoMac(...args) {
+  const { ejecutable, args: a } = comandoCon(...args);
+  const linea = [ejecutable, ...a].map(comillasSh).join(' ');
+  const script = `do shell script ${comillasAs(linea)} with prompt ${comillasAs('JustPrint necesita permiso para dejar la toma de contadores andando sola.')} with administrator privileges`;
+  return new Promise((resolve, reject) => {
+    execFile('osascript', ['-e', script], (err, _out, errOut) => {
+      if (!err) return resolve();
+      if (/-128|cancel/i.test(`${errOut} ${err.message}`)) return reject(new Error('No se dio el permiso. Volvé a tocar el botón y escribí la contraseña de la Mac.'));
+      reject(new Error(`No se pudo terminar con permiso de administrador. El detalle quedó en agente.log; avisá a JustPrint.`));
+    });
+  });
+}
+
 /** Busca Edge o Chrome para abrir la ventana sin barra de direcciones. */
 function navegadorApp() {
+  if (esMac) {
+    const apps = [['Google Chrome', 'Google Chrome'], ['Microsoft Edge', 'Microsoft Edge'], ['Brave Browser', 'Brave Browser']];
+    for (const base of ['/Applications', path.join(os.homedir(), 'Applications')]) for (const [app, bin] of apps) { const f = path.join(base, `${app}.app`, 'Contents', 'MacOS', bin); if (fs.existsSync(f)) return f; }
+    return null;
+  }
   if (!esWindows) return null;
   const bases = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
   const rutas = [['Microsoft', 'Edge', 'Application', 'msedge.exe'], ['Google', 'Chrome', 'Application', 'chrome.exe']];
@@ -51,12 +77,16 @@ function navegadorApp() {
   return null;
 }
 
-/** Abre la ventana del asistente: Edge (o Chrome) en modo aplicación; si no hay, el navegador predeterminado. */
-export function abrirVentana(url) {
+/**
+ * Abre la ventana del asistente: Edge (o Chrome) en modo aplicación; si no hay, el navegador predeterminado.
+ * `donde` = { ancho, alto, x, y, perfil } para el panelcito del ícono.
+ */
+export function abrirVentana(url, donde = {}) {
   const app = navegadorApp();
   if (app) {
-    const perfil = path.join(os.tmpdir(), 'justprint-contadores-ventana');
-    spawn(app, [`--app=${url}`, `--user-data-dir=${perfil}`, '--window-size=1060,760', '--no-first-run', '--no-default-browser-check', '--disable-features=Translate'], { detached: true, stdio: 'ignore' }).unref();
+    const perfil = path.join(os.tmpdir(), donde.perfil ?? 'justprint-contadores-ventana');
+    const pos = donde.x != null && donde.y != null ? [`--window-position=${Math.round(donde.x)},${Math.round(donde.y)}`] : [];
+    spawn(app, [`--app=${url}`, `--user-data-dir=${perfil}`, `--window-size=${donde.ancho ?? 1060},${donde.alto ?? 760}`, ...pos, '--no-first-run', '--no-default-browser-check', '--disable-features=Translate'], { detached: true, stdio: 'ignore' }).unref();
     return 'app';
   }
   if (esWindows) spawn('cmd', ['/c', 'start', '""', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
@@ -74,6 +104,7 @@ export function relanzarSinConsola(...args) {
 export function abrirMenuConsola() {
   const { ejecutable, args: a } = comandoCon('menu');
   if (esWindows) spawn('cmd', ['/c', 'start', '"JustPrint"', ejecutable, ...a], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  else if (esMac) execFile('osascript', ['-e', `tell application "Terminal" to do script ${comillasAs([ejecutable, ...a].map(comillasSh).join(' '))}`, '-e', 'tell application "Terminal" to activate'], () => {});
   else throw new Error('El menú de consola se abre desde una terminal: agente-contadores menu');
 }
 
@@ -94,8 +125,29 @@ export function abrirUrl(url) {
 const CLAVE_INICIO = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const VALOR_INICIO = 'JustPrint Contadores';
 
-/** Que el ícono arranque solo al iniciar sesión (para este usuario de Windows), o dejar de hacerlo. */
+const AGENTE_MAC = () => path.join(os.homedir(), 'Library', 'LaunchAgents', 'ar.com.justprint.contadores.bandeja.plist');
+
+/** Que el ícono arranque solo al iniciar sesión (para este usuario), o dejar de hacerlo. */
 export function fijarArranque(activo, ejecutable) {
+  if (esMac) {
+    try {
+      if (!activo) { fs.rmSync(AGENTE_MAC(), { force: true }); return; }
+      const { ejecutable: exe, args } = ejecutable ? { ejecutable, args: [] } : comandoCon();
+      const xml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      fs.mkdirSync(path.dirname(AGENTE_MAC()), { recursive: true });
+      fs.writeFileSync(AGENTE_MAC(), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>ar.com.justprint.contadores.bandeja</string>
+  <key>ProgramArguments</key><array>${[exe, ...args, 'bandeja'].map((x) => `<string>${xml(x)}</string>`).join('')}</array>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+</dict></plist>
+`, { mode: 0o644 });
+      fs.chmodSync(AGENTE_MAC(), 0o644); // launchd no carga un plist que otros puedan modificar
+    } catch { /* no es grave: el ícono se puede abrir a mano */ }
+    return;
+  }
   if (!esWindows) return;
   try {
     if (activo) {

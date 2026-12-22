@@ -26,6 +26,21 @@ En el paso *Automático* del asistente hay una opción, **prendida por defecto**
 
 Las páginas por mes salen de los cierres del ERP (`GET /api/agente/v1/resumen`), así coinciden con lo que se factura; el mes en curso va hasta el último estado diario. Arranca solo al iniciar sesión (clave `Run` del usuario) y se apaga desde el menú del ícono o en *Opciones para el técnico*. Al activar, el .exe se copia a `C:\ProgramData\JustPrint\Contadores\` para que la tarea y el ícono sigan andando aunque se borre el que se bajó. A mano: `agente-contadores bandeja`.
 
+## Instalación en una Mac (desde la versión 1.7)
+
+Para Mac con procesador **Intel** y macOS 11 o más nuevo (`npm run empaquetar:mac` arma `dist/agente-contadores-mac.zip`). Es el mismo programa: asistente, toma automática, monitoreo diario, ícono y panel.
+
+1. Descomprimir el zip y arrastrar **JustPrint Contadores** a *Aplicaciones*.
+2. **La primera vez** (la app no está firmada por Apple): clic derecho sobre la app › **Abrir** › **Abrir**. Si la Mac dice que no se puede abrir: *Configuración del Sistema › Privacidad y seguridad* › **Abrir igualmente**.
+3. Sigue el mismo asistente. En *Activar* la Mac pide la contraseña de un administrador.
+
+Diferencias con Windows:
+- La toma corre con **launchd** como root (`/Library/LaunchDaemons/ar.com.justprint.contadores.plist`, 9, 12, 15 y 18 h y al arrancar), aunque nadie inicie sesión.
+- Los archivos quedan en `/Users/Shared/JustPrint/Contadores/`.
+- El ícono va en la **barra de menú de arriba** (clic: menú). Arranca al iniciar sesión con `~/Library/LaunchAgents/ar.com.justprint.contadores.bandeja.plist`.
+- La ventana usa Chrome o Edge en modo aplicación si están instalados; si no, se abre en Safari.
+- Para desinstalar: *Opciones para el técnico › Desactivar toma automática* y borrar la app.
+
 ## Instalación en un cliente (Windows)
 
 Lo más simple (desde la versión 1.5): **doble clic en `agente-contadores.exe`**. Se abre una ventana con el logo de JustPrint que guía en 4 pasos:

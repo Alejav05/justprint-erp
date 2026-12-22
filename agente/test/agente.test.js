@@ -11,7 +11,7 @@ const { detectarMarca, leerBloqueBrother } = await import('../src/perfiles.js');
 const { expandirCidr, redesLocales, direccionesARecorrer } = await import('../src/red.js');
 const { enVentana, tomar } = await import('../src/toma.js');
 const { leerPendientes } = await import('../src/config.js');
-const { xmlTarea } = await import('../src/tarea.js');
+const { xmlTarea, plistTarea, ETIQUETA_MAC } = await import('../src/tarea.js');
 
 const PUERTO = 16161;
 const STD = (descr, objId, modelo, serie, total) => ({ '1.3.6.1.2.1.1.1.0': descr, '1.3.6.1.2.1.1.2.0': objId, '1.3.6.1.2.1.25.3.2.1.3.1': modelo, '1.3.6.1.2.1.43.5.1.1.17.1': serie, '1.3.6.1.2.1.43.10.2.1.4.1.1': total });
@@ -132,6 +132,18 @@ test('la tarea programada de Windows corre a diario y recupera las corridas perd
   assert.match(x, /<StartWhenAvailable>true<\/StartWhenAvailable>/);
   assert.match(x, /<UserId>S-1-5-18<\/UserId>/);
   assert.match(x, /<Arguments>tarea<\/Arguments>/);
+});
+
+test('en Mac la toma queda en launchd como root, con la misma agenda y escapando la ruta', async () => {
+  const x = plistTarea('/Users/Shared/JustPrint/Contadores/agente-contadores-1.7.0', ['tarea']);
+  assert.match(x, new RegExp(`<key>Label</key><string>${ETIQUETA_MAC.replace(/\./g, '\\.')}</string>`));
+  assert.match(x, /<array><string>\/Users\/Shared\/JustPrint\/Contadores\/agente-contadores-1\.7\.0<\/string><string>tarea<\/string><\/array>/);
+  assert.deepEqual([...x.matchAll(/<key>Hour<\/key><integer>(\d+)<\/integer>/g)].map((m) => Number(m[1])), [9, 12, 15, 18]);
+  assert.match(x, /<key>RunAtLoad<\/key><true\/>/);
+  assert.match(plistTarea('/a&b<c', []), /\/a&amp;b&lt;c/);
+  const { SCRIPT_BANDEJA_MAC } = await import('../src/bandeja.js');
+  assert.doesNotThrow(() => new Function(SCRIPT_BANDEJA_MAC), 'el script del ícono de Mac es JavaScript válido');
+  for (const r of ["'abrir'", "'revisar'", "'bandeja/ocultar'", "abrir('mini')", "abrir('pedir-toner')"]) assert.ok(SCRIPT_BANDEJA_MAC.includes(r), r);
 });
 
 test('color o monocromo: por los colorantes, si no por los insumos y si no por el contador color', async () => {

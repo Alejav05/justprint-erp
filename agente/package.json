@@ -1,6 +1,6 @@
 {
   "name": "justprint-agente-contadores",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "Agente que toma los contadores de las impresoras de un cliente por SNMP y los manda al ERP de JustPrint",
@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test \"test/*.test.js\"",
-    "empaquetar": "node scripts/empaquetar.js"
+    "empaquetar": "node scripts/empaquetar.js",
+    "empaquetar:mac": "node scripts/empaquetar-mac.js"
   },
   "dependencies": {
     "net-snmp": "^3.29.3"
