@@ -114,6 +114,90 @@ summary{cursor:pointer;font-weight:700;color:var(--cos);min-height:36px;display:
 .cargando{display:flex;align-items:center;gap:12px;color:var(--gris);padding:14px}
 .girar{width:20px;height:20px;border-radius:50%;border:3px solid var(--borde);border-top-color:var(--cian);animation:gira .8s linear infinite}
 @keyframes gira{to{transform:rotate(360deg)}}
+.wab{border-color:#25D366}.wab::before{content:"";width:16px;height:16px;flex:none;border-radius:50%;background:#25D366 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M7 5h3l1.5 4-2 1.3a9 9 0 004.2 4.2L15 12.5l4 1.5v3a2 2 0 01-2 2A13 13 0 015 7a2 2 0 012-2z'/%3E%3C/svg%3E") center/11px no-repeat}
+.tipo{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:20px;white-space:nowrap;vertical-align:2px}
+.tipo.c{background:linear-gradient(90deg,rgba(0,188,212,.18),rgba(214,51,127,.18),rgba(240,180,41,.2));color:var(--titulo)}
+.tipo.m{background:#e3e9ee;color:var(--gris)}
+.toners{display:grid;gap:5px}
+.t{display:grid;grid-template-columns:70px minmax(0,1fr) 40px;gap:8px;align-items:center;font-size:12.5px}
+.t div{height:7px;border-radius:4px;background:#e3e9ee;overflow:hidden}
+.t i{display:block;height:100%}
+.t em{font-style:normal;text-align:right;font-weight:600;color:var(--titulo)}
+.kpis em{display:block;font-style:normal;font-size:12.5px;color:var(--gris)}
+.hist{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:end;height:170px;padding:0 4px;border-bottom:1px solid var(--borde);margin-top:56px}
+.grupo{display:flex;flex-direction:column-reverse;align-items:center;height:100%;gap:4px;font-size:13px;border-radius:8px 8px 0 0}
+.grupo:hover,.grupo:focus{background:rgba(0,126,140,.06)}
+.barras{display:flex;align-items:flex-end;gap:4px;height:124px}
+.barras i,.leyenda i,.tip i{display:inline-block;border-radius:5px 5px 0 0}
+.barras i{width:clamp(14px,3vw,30px)}
+.bn{background:#5b6b76}.co{background:linear-gradient(180deg,#00BCD4,#d6337f 60%,#F0B429)}
+.parcial .barras i{opacity:.55;outline:1.5px dashed #5b6b76;outline-offset:1px}
+.grupo b{color:var(--titulo)}
+.meses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;text-align:center;font-size:13px;color:var(--gris);margin-top:6px}
+.leyenda{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:8px}
+.leyenda span{display:inline-flex;align-items:center;gap:6px}
+.leyenda i{width:12px;height:12px;border-radius:3px}
+.tip{position:absolute;top:-8px;transform:translate(-50%,-100%);background:var(--navy);color:#fff;border-radius:8px;padding:8px 12px;font-size:13px;display:grid;gap:2px;white-space:nowrap;width:max-content;pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,.3);z-index:2}
+.tip span{display:flex;align-items:center;gap:6px}
+.tip i{width:10px;height:10px;border-radius:2px}
+.tip em{font-style:normal;color:#a9bccb;font-size:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:right;font-size:12.5px;color:var(--gris);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--borde)}
+th:first-child,td:first-child{text-align:left}
+td{padding:9px 8px;text-align:right;border-bottom:1px solid #eef2f5;color:var(--titulo);font-variant-numeric:tabular-nums}
+td small{display:block;color:var(--gris);font-size:12px}
+.tarjetas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tarjetas>div{border:1px solid var(--borde);border-radius:12px;padding:12px 14px}
+.tarjetas h4{margin:0;font-size:14.5px;color:var(--titulo)}
+.punto{margin:2px 0 8px;font-size:12.5px;color:var(--gris);display:flex;align-items:center;gap:6px}
+.punto::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c,#2FB37A);flex:none}
+.sec-t{font-size:16px;color:var(--titulo);margin:26px 0 10px}
+.opcion{display:flex;gap:14px;align-items:flex-start;margin-top:16px;border:1.5px solid var(--borde);border-radius:12px;padding:14px 16px;cursor:pointer;font-weight:400;color:var(--texto)}
+.opcion:has(input:checked){border-color:var(--cian);background:#F2FBFC}
+.opcion input{width:20px;height:20px;accent-color:var(--cos);margin-top:2px;flex:none}
+.opcion b{color:var(--titulo);display:block}
+.opcion span span{font-size:14px;color:var(--gris)}
+.pcaja{width:min(440px,100%);max-height:calc(100vh - 40px);overflow:auto}
+.opcs{display:grid;gap:8px;margin:8px 0 12px}
+.opcs label{display:flex;gap:10px;align-items:center;border:1.5px solid var(--borde);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:14px;font-weight:600;margin:0}
+.opcs label:has(input:checked){border-color:var(--cian);background:#E1F5F8}
+.opcs input{accent-color:var(--cos);width:18px;height:18px;flex:none}
+.opcs small{display:block;color:var(--gris);font-size:12.5px;font-weight:400}
+.opcs .tipo{margin-left:auto}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.chips label{display:inline-flex;gap:6px;align-items:center;border:1.5px solid var(--borde);border-radius:20px;padding:6px 12px;font-size:14px;cursor:pointer;font-weight:600;margin:0}
+.chips label:has(input:checked){border-color:var(--cian)}
+.chips i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.pcaja input[type=text]{width:100%;min-height:42px;border:1.5px solid #CBD8DE;border-radius:8px;padding:0 12px;font-size:16px;margin:6px 0 12px}
+.ap{font-size:13.5px;color:var(--gris);margin:0}
+/* Panelcito del ícono (ventana chica al lado del reloj) */
+body.mini{background:#f7f9fb}
+.minip{display:flex;flex-direction:column;min-height:100vh}
+.pc{padding:16px;display:flex;gap:12px;align-items:center;background:var(--navy);color:#fff}
+.pc img{width:34px;height:34px}
+.pc strong{display:block;font-size:16px;line-height:1.25}
+.pc small{color:#a9bccb;font-size:13px}
+.chip{margin-left:auto;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:20px;background:rgba(47,179,122,.2);color:#7fe0b0;white-space:nowrap}
+.chip.av{background:rgba(240,180,41,.2);color:#ffd36b}
+.sec{padding:14px 16px;border-bottom:1px solid #e3e9ee}
+.mes{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mes strong{font-size:26px;color:var(--titulo);letter-spacing:-.01em}
+.mes span{font-size:13.5px;font-weight:700;color:var(--ok)}
+.mes span.baja{color:var(--gris)}
+.comp{display:grid;grid-template-columns:78px minmax(0,1fr) 54px;gap:8px;align-items:center;font-size:13px;margin-top:6px}
+.comp div{height:8px;border-radius:4px;background:#e3e9ee;overflow:hidden}
+.comp i{display:block;height:100%;border-radius:4px}
+.comp em{font-style:normal;text-align:right;color:var(--titulo);font-weight:600}
+.mimp{padding:12px 16px;border-bottom:1px solid #e3e9ee}
+.mimp h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mimp h3 .punto{margin:0 0 0 auto;font-weight:600}
+.mimp p{margin:2px 0 8px;font-size:13px;color:var(--gris)}
+.wa{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--titulo);font-weight:600}
+.wa>span{flex:1 1 100%}.wa .btn{flex:1 1 0;justify-content:center}
+.mpie{display:flex;gap:8px;padding:12px 16px;align-items:center;flex-wrap:wrap;margin-top:auto}
+.mpie small{color:var(--gris);font-size:12.5px;flex:1 1 100%}
+@media(max-width:760px){.tarjetas{grid-template-columns:1fr}}
 @media(max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:14px 18px}aside img{width:120px}ol{grid-auto-flow:column;gap:2px}ol li span,aside small,.lado{display:none}ol li{padding:6px}main{padding:22px 18px;min-height:0}.tres,.kpis,.tec{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -182,6 +266,7 @@ summary{cursor:pointer;font-weight:700;color:var(--cos);min-height:36px;display:
     <li><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M6 17H4v-7h16v7h-2M7 14h10v6H7z"/></svg></span><div><b>Los últimos días del mes</b><span>Toma los contadores para la factura. Si la PC está apagada, reintenta hasta el día 10.</span></div></li>
    </ul>
    <p class="nota">Funciona con la PC prendida, aunque nadie haya iniciado sesión. Corre en segundo plano, sin abrir ventanas.</p>
+   <label class="opcion oculto" id="opIcono"><input type="checkbox" id="conIcono" checked><span><b>Mostrar el ícono de JustPrint al lado del reloj</b><span>Para ver de un vistazo cómo están las impresoras y pedir toner o un técnico por WhatsApp. No muestra avisos. Si lo apagás, todo sigue funcionando igual.</span></span></label>
    <div class="caja mal oculto" id="actMal"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6v8M12 18v.5"/></svg></span><div><b>No se pudo activar</b><p id="actMalTxt"></p></div></div>
    <div class="pie"><button class="btn" data-ir="2">Atrás</button><button class="btn prim" id="activar">Activar</button></div>
   </section>
@@ -198,14 +283,24 @@ summary{cursor:pointer;font-weight:700;color:var(--cos);min-height:36px;display:
   <section class="paso" data-p="5">
    <div class="fila"><h1 id="panCliente" style="margin:0"></h1><span class="estado" id="panEstado"></span></div>
    <div class="caja av oculto" id="panFalta"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6v8M12 18v.5"/></svg></span><div><b>La toma automática no está activada</b><p>Sin esto no se mandan los contadores a fin de mes.</p><div class="acciones"><button class="btn chico prim" data-ir="3">Activar ahora</button></div></div></div>
-   <div class="kpis" style="margin-top:16px">
-    <div><small>Impresoras de JustPrint</small><strong id="kEnc">…</strong></div>
-    <div><small>Último chequeo</small><strong id="kChe">…</strong></div>
-    <div><small>Próxima toma de contadores</small><strong id="kPro">…</strong></div>
+   <div class="fila" style="margin-top:6px"><span class="nota" id="panChequeo" style="margin:0"></span><span class="acciones" style="margin:0"><button class="btn chico wab" data-wa="toner">Pedir toner</button><button class="btn chico wab" data-wa="tecnico">Pedir técnico</button><button class="btn chico" id="panRevisar">Revisar ahora</button></span></div>
+   <div class="kpis">
+    <div><small id="kMesT">Páginas este mes</small><strong id="kMes">…</strong><em id="kMesE"></em></div>
+    <div><small>Promedio de los últimos 3 meses</small><strong id="kProm">…</strong><em id="kPromE"></em></div>
+    <div><small>Próxima toma de contadores</small><strong id="kPro">…</strong><em>la que se factura</em></div>
    </div>
-   <div class="fila"><h3 style="margin:0">Impresoras en esta red</h3><button class="btn chico" id="panRevisar">Revisar ahora</button></div>
-   <div class="lista" id="lista2"></div>
    <div id="panRes"></div>
+   <div id="panDatos" class="oculto">
+    <h3 class="sec-t">Páginas por mes</h3>
+    <div class="hist" id="hist"></div>
+    <div class="meses" id="meses"></div>
+    <div class="leyenda" id="leyenda"></div>
+    <h3 class="sec-t">Por impresora</h3>
+    <div class="scroll"><table id="tabla"></table></div>
+    <h3 class="sec-t">Toner y estado</h3>
+    <div class="tarjetas" id="tarjetas"></div>
+    <p class="nota">Solo se muestran las impresoras de JustPrint. Las páginas de cada mes salen de la toma de fin de mes que registra JustPrint; el mes en curso va hasta el último chequeo. En las impresoras color se ve cuánto fue blanco y negro y cuánto color.</p>
+   </div>
    <p class="nota oculto" id="panPend"></p>
    <details id="tecnico">
     <summary>Opciones para el técnico</summary>
@@ -213,6 +308,8 @@ summary{cursor:pointer;font-weight:700;color:var(--cos);min-height:36px;display:
      <section><h3>Contadores</h3><p>Toma real del período, la misma que la de fin de mes. Va directo al sistema.</p><button class="btn chico" id="tTomar">Tomar contadores ahora</button><div class="res" id="tTomarRes"></div></section>
      <section><h3>Monitoreo</h3><p>Manda ahora toner, errores y contadores del día al panel Monitoreo. No factura.</p><button class="btn chico" id="tMon">Mandar estado ahora</button><div class="res" id="tMonRes"></div></section>
      <section><h3>Diagnóstico de una impresora</h3><p>Lee una impresora por su IP y muestra lo que informa.</p><div class="campo corto"><input id="tDiagIp" placeholder="192.168.1.50" inputmode="decimal"><button class="btn chico" id="tDiag">Leer</button></div><div class="res" id="tDiagRes"></div></section>
+     <section><h3>Impresoras en esta red</h3><p>Busca todas las impresoras de la red, también las que no son de JustPrint.</p><button class="btn chico" id="tBuscar">Buscar en la red</button><div class="lista" id="lista2" style="margin-top:10px"></div><div id="tBuscarRes"></div></section>
+     <section><h3>Ícono al lado del reloj</h3><p>Muestra el estado de las impresoras y los botones para pedir por WhatsApp. No muestra avisos.</p><label class="opcion" style="margin:0"><input type="checkbox" id="tIcono"><span><b>Mostrar el ícono</b></span></label><div class="res" id="tIconoRes"></div></section>
      <section><h3>IPs fijas</h3><p>Para impresoras en otra red que la búsqueda no encuentra.</p><div class="campo corto"><input id="tIp" placeholder="10.0.5.20" inputmode="decimal"><button class="btn chico" id="tIpAgregar">Agregar</button></div><div class="ips" id="tIps"></div></section>
     </div>
     <div class="acciones" style="margin-top:14px">
@@ -227,6 +324,22 @@ summary{cursor:pointer;font-weight:700;color:var(--cos);min-height:36px;display:
 
  </main>
 </div>
+<div class="minip oculto" id="mini">
+ <div class="pc"><img src="data:image/png;base64,{{ISO}}" alt=""><div><strong id="mCliente">JustPrint</strong><small id="mCant"></small></div><span class="chip oculto" id="mChip"></span></div>
+ <div id="mCuerpo"><div class="cargando"><span class="girar"></span>Cargando…</div></div>
+ <div class="sec wa"><span>¿Necesitás algo?</span><button class="btn chico wab" data-wa="toner">Pedir toner</button><button class="btn chico wab" data-wa="tecnico">Pedir técnico</button></div>
+ <div class="mpie"><small id="mPie"></small><button class="btn chico" id="mRevisar">Revisar ahora</button><button class="btn chico prim" id="mCompleto">Abrir panel completo</button></div>
+</div>
+<div class="dialogo oculto" id="pedido" role="dialog" aria-modal="true" aria-labelledby="pTit"><div class="pcaja">
+ <h3 id="pTit">Pedir toner</h3>
+ <p class="ap">¿Para qué impresora?</p>
+ <div class="opcs" id="opcs"></div>
+ <div id="colores" class="oculto"><p class="ap">¿Qué colores?</p><div class="chips" id="chips"></div></div>
+ <div id="falla" class="oculto"><p class="ap">¿Qué le pasa? (opcional)</p><input type="text" id="fallaTxt" maxlength="300" placeholder="Ej.: se traba el papel en la bandeja 2"></div>
+ <p class="ap" id="pNota">Se abre WhatsApp con el mensaje listo para el soporte de JustPrint. Solo tenés que tocar Enviar.</p>
+ <div class="res" id="pRes" style="color:var(--mal)"></div>
+ <div class="acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn chico" id="pNo">Cancelar</button><button class="btn chico prim" id="pSi">Abrir WhatsApp</button></div>
+</div></div>
 <div class="dialogo oculto" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTit"><div><h3 id="dlgTit"></h3><p id="dlgTxt"></p><div class="acciones" style="justify-content:flex-end"><button class="btn chico" id="dlgNo">Cancelar</button><button class="btn chico prim" id="dlgSi"></button></div></div></div>
 
 <script>
@@ -374,13 +487,18 @@ function prepararActivar() {
   const li = [...$('checks').children];
   li.forEach((x) => x.classList.toggle('hecho', Boolean(estado.tarea)));
   $('activar').textContent = estado.tarea ? 'Siguiente' : 'Activar';
-  $('actLead').innerHTML = estado.tarea ? 'Ya estaba activado en esta PC. No hace falta hacer nada más.' : 'Al tocar <b>Activar</b> queda haciendo las dos cosas. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.';
+  ver($('opIcono'), Boolean(estado.windows)); $('conIcono').checked = estado.bandeja !== false;
+  $('actLead').innerHTML = estado.tarea ? 'Ya estaba activado en esta PC. Solo elegí si querés el ícono al lado del reloj y seguí.' : 'Al tocar <b>Activar</b> queda haciendo las dos cosas. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.';
 }
 $('activar').onclick = async () => {
-  if (estado.tarea) return ir(4);
+  const conIcono = estado.windows ? $('conIcono').checked : undefined;
+  if (estado.tarea) {
+    if (conIcono !== undefined && conIcono !== (estado.bandeja !== false)) await api('bandeja', { activa: conIcono }).catch(() => {});
+    return ir(4);
+  }
   const b = $('activar'); ver($('actMal'), false); b.disabled = true; b.textContent = 'Esperando el permiso de Windows…';
   try {
-    await api('activar', {});
+    await api('activar', { bandeja: conIcono });
     estado.tarea = true;
     const li = [...$('checks').children]; li.forEach((x, i) => setTimeout(() => x.classList.add('hecho'), 300 * (i + 1)));
     setTimeout(() => ir(4), 1100);
@@ -388,22 +506,175 @@ $('activar').onclick = async () => {
 };
 
 // Panel
+const fmt = (n) => Number(n || 0).toLocaleString('es-AR');
+const MES = (p, corto) => { const [a, m] = p.split('-').map(Number); const t = new Date(a, m - 1, 15).toLocaleDateString('es-AR', { month: corto ? 'short' : 'long' }); return t.charAt(0).toUpperCase() + t.slice(1).replace('.', ''); };
+const COLORES = { negro: ['Negro', '#3A4C5A'], cian: ['Cian', '#00BCD4'], magenta: ['Magenta', '#d6337f'], amarillo: ['Amarillo', '#F0B429'] };
+const nombreImp = (i) => { const m = String(i.modelo || ''); const mk = String(i.marca || ''); return m ? (m.toLowerCase().includes(mk.toLowerCase()) ? m : `${mk} ${m}`) : (mk || 'Impresora'); };
+const tipoImp = (i) => `<span class="tipo ${i.color ? 'c' : 'm'}">${i.color ? 'Color' : 'B/N'}</span>`;
+const total = (m) => (m ? m.negro + m.color : null);
+/** Toner de una impresora: los insumos de tipo toner/tinta con nivel, ordenados negro, cian, magenta, amarillo. */
+function toners(i) {
+  const ins = (i.estado?.insumos || []).filter((x) => /toner|tinta/.test(x.tipo) && (x.nivel != null || x.queda_algo));
+  const orden = ['negro', 'cian', 'magenta', 'amarillo'];
+  return ins.sort((a, b) => orden.indexOf(a.color) - orden.indexOf(b.color)).map((x) => ({ color: x.color, nombre: COLORES[x.color]?.[0] || x.nombre, hex: COLORES[x.color]?.[1] || '#5b6b76', nivel: x.nivel }));
+}
+const barrasToner = (i) => {
+  const t = toners(i);
+  if (!t.length) return '<p class="ap">Todavía no informó el toner.</p>';
+  return `<div class="toners">${t.map((x) => `<div class="t"><span>${esc(x.nombre)}</span><div><i style="width:${x.nivel ?? 50}%;background:${x.nivel != null && x.nivel < 15 ? 'var(--mal)' : x.hex}"></i></div><em>${x.nivel != null ? `${x.nivel}%` : 'Queda'}</em></div>`).join('')}</div>`;
+};
+/** Estado de una impresora en palabras, con el color del puntito. */
+function estadoImp(i) {
+  const e = i.estado;
+  if (!e) return { txt: 'Sin datos todavía', c: '#8fa4b4' };
+  const viejo = (Date.now() - new Date(`${e.fecha}T12:00:00`)) / 86400000 > 3;
+  const errs = (e.errores || []).map((x) => ERRORES[x]).filter(Boolean);
+  const bajo = toners(i).some((x) => x.nivel != null && x.nivel < 15);
+  if (viejo) return { txt: `Sin noticias desde el ${cuando(e.fecha)}`, c: '#8fa4b4' };
+  if (errs.length) return { txt: errs.join(', '), c: e.estado === 'error' ? 'var(--mal)' : '#F0B429' };
+  if (bajo) return { txt: 'Toner bajo', c: '#F0B429' };
+  return { txt: 'Lista', c: '#2FB37A' };
+}
+const partido = (i, m) => (i.color && m ? `${fmt(m.negro)} B/N · ${fmt(m.color)} color` : '');
+/** Totales del cliente por mes (null si ninguna impresora tiene dato ese mes). */
+const totalesMes = (r) => r.periodos.map((_, k) => {
+  const ms = r.equipos.map((e) => e.meses[k]).filter(Boolean);
+  return ms.length ? { negro: ms.reduce((a, m) => a + m.negro, 0), color: ms.reduce((a, m) => a + m.color, 0), hasta: ms.map((m) => m.hasta).filter(Boolean).sort().at(-1) } : null;
+});
+let resumen = null;
+async function cargarResumen() { resumen = await api('resumen'); return resumen; }
+function textoChequeo() {
+  const c = estado.ultimo_chequeo || estado.ultimo_monitoreo;
+  return `Último chequeo: ${cuando(c).toLowerCase()}${estado.proxima_toma ? ` · Próxima toma de contadores: ${estado.proxima_toma === 'hoy' ? 'en curso' : estado.proxima_toma}` : ''}`;
+}
+
 async function panel() {
   try { estado = await api('estado'); } catch { /* sigue con lo que hay */ }
   $('panCliente').textContent = estado.cliente || 'Toma de contadores';
   $('ladoCliente').textContent = estado.cliente || ''; $('ladoAgente').textContent = estado.agente || '';
   $('panEstado').className = `estado ${estado.tarea ? 'si' : 'no'}`; $('panEstado').textContent = estado.tarea ? 'Funcionando' : 'Falta activar';
   ver($('panFalta'), !estado.tarea && estado.windows);
-  const r = estado.resumen;
-  $('kEnc').textContent = r && r.esperados ? `${r.encontradas} de ${r.esperados} encontradas` : r ? `${r.encontradas + r.otras} en la red` : '…';
-  $('kChe').textContent = cuando(estado.ultimo_monitoreo);
-  $('kPro').textContent = estado.proxima_toma === 'hoy' ? 'En curso' : estado.proxima_toma;
+  $('panChequeo').textContent = textoChequeo();
+  $('kPro').textContent = estado.proxima_toma === 'hoy' ? 'En curso' : estado.proxima_toma || '…';
   ver($('panPend'), estado.pendientes > 0); $('panPend').textContent = estado.pendientes ? `Hay ${estado.pendientes} ${estado.pendientes === 1 ? 'toma guardada' : 'tomas guardadas'} sin enviar: se mandan solas cuando vuelva la conexión.` : '';
+  $('tIcono').checked = estado.bandeja !== false; ver($('tIcono').closest('section'), Boolean(estado.windows));
   dibujarIps(estado.ips || []);
-  const b = await buscar($('lista2'), $('panRes'), false);
-  if (b && b.esperados) $('kEnc').textContent = `${(b.impresoras || []).filter((x) => x.de_justprint).length} de ${b.esperados} encontradas`;
+  if (!estado.configurado) { $('panRes').innerHTML = caja('av', 'Falta conectar con JustPrint', 'Tocá "Cambiar código" en las opciones para el técnico.'); return; }
+  if (!resumen) $('panRes').innerHTML = '<div class="cargando"><span class="girar"></span>Cargando tus impresoras…</div>';
+  try { dibujarPanel(await cargarResumen()); } catch (e) { $('panRes').innerHTML = caja('mal', 'No pudimos traer los datos de JustPrint', e.message); ver($('panDatos'), false); $('kMes').textContent = $('kProm').textContent = '—'; }
 }
-$('panRevisar').onclick = () => buscar($('lista2'), $('panRes'), false);
+function dibujarPanel(r) {
+  if (!estado.cliente && r.cliente) $('panCliente').textContent = r.cliente;
+  const tot = totalesMes(r); const [p3, p2, p1, act] = r.periodos;
+  ver($('panDatos'), r.equipos.length > 0);
+  $('panRes').innerHTML = r.equipos.length ? '' : caja('av', 'Todavía no hay impresoras de JustPrint cargadas', 'Cuando JustPrint las cargue, aparecen acá.');
+  const hoy = tot[3]; const ant = tot[2];
+  $('kMesT').textContent = `Páginas en ${MES(act).toLowerCase()} (hasta hoy)`;
+  $('kMes').textContent = hoy ? fmt(total(hoy)) : 'Sin datos';
+  $('kMesE').textContent = ant ? `${MES(p1)} completo: ${fmt(total(ant))}` : '';
+  const cerr = tot.slice(0, 3).filter(Boolean);
+  $('kProm').textContent = cerr.length ? `${fmt(Math.round(cerr.reduce((a, m) => a + total(m), 0) / cerr.length))} / mes` : 'Sin datos';
+  $('kPromE').textContent = [p3, p2, p1].map((p) => MES(p, true).toLowerCase()).join(', ');
+  // Historial: barras agrupadas B/N y color, con el detalle al pasar el cursor.
+  const hayColor = r.equipos.some((e) => e.color);
+  const max = Math.max(1, ...tot.filter(Boolean).flatMap((m) => [m.negro, m.color]));
+  $('hist').innerHTML = tot.map((m, k) => `<div class="grupo${k === 3 ? ' parcial' : ''}" tabindex="0" data-k="${k}"><span class="barras">${m ? `<i class="bn" style="height:${Math.round((m.negro / max) * 120)}px"></i>${hayColor ? `<i class="co" style="height:${Math.round((m.color / max) * 120)}px"></i>` : ''}` : ''}</span><b>${m ? fmt(total(m)) : '—'}</b></div>`).join('') + '<div class="tip oculto" id="tip" role="tooltip"></div>';
+  $('meses').innerHTML = r.periodos.map((p, k) => `<span>${MES(p)}${k === 3 ? ' (hasta hoy)' : ''}</span>`).join('');
+  $('leyenda').innerHTML = `<span><i class="bn"></i>Blanco y negro</span>${hayColor ? '<span><i class="co"></i>Color</span>' : ''}<span class="ap">Pasá el cursor por una barra para ver el detalle.</span>`;
+  const tip = $('tip'); const hist = $('hist');
+  const mostrar = (g) => {
+    const k = Number(g.dataset.k); const m = tot[k];
+    tip.innerHTML = m ? `<strong>${MES(r.periodos[k])}${k === 3 ? ' (hasta hoy)' : ''}</strong><span><i class="bn"></i>B/N: ${fmt(m.negro)} páginas</span>${hayColor ? `<span><i class="co"></i>Color: ${fmt(m.color)} páginas</span>` : ''}<em>Total ${fmt(total(m))}${hayColor && total(m) ? ` · ${Math.round((m.color / total(m)) * 100)}% color` : ''}</em>` : `<strong>${MES(r.periodos[k])}</strong><em>Sin toma registrada</em>`;
+    const a = g.getBoundingClientRect(); const h = hist.getBoundingClientRect();
+    tip.style.left = `${Math.min(Math.max(a.left - h.left + a.width / 2, 110), h.width - 110)}px`; ver(tip, true);
+  };
+  hist.onmouseover = hist.onfocusin = hist.onclick = (e) => { const g = e.target.closest('.grupo'); if (g) mostrar(g); };
+  hist.onmouseleave = hist.onfocusout = () => ver(tip, false);
+  // Tabla por impresora
+  const celda = (i, m) => (m ? `${fmt(total(m))}${i.color ? `<small>${partido(i, m)}</small>` : ''}${m.meses > 1 ? `<small>${m.meses} meses juntos</small>` : ''}` : '<small>—</small>');
+  $('tabla').innerHTML = `<thead><tr><th>Impresora</th>${r.periodos.map((p, k) => `<th>${MES(p)}${k === 3 ? '<br><small>hasta hoy</small>' : ''}</th>`).join('')}<th>Contador actual</th></tr></thead><tbody>${r.equipos.map((i) => `<tr><td>${esc(nombreImp(i))} ${tipoImp(i)}<small>${i.sede ? `${esc(i.sede)} · ` : ''}serie ${esc(i.serie)}</small></td>${i.meses.map((m) => `<td>${celda(i, m)}</td>`).join('')}<td>${i.contador ? fmt(i.contador.total) : '—'}</td></tr>`).join('')}${r.equipos.length > 1 ? `<tr><td><b>Total</b></td>${tot.map((m) => `<td><b>${m ? fmt(total(m)) : '—'}</b></td>`).join('')}<td></td></tr>` : ''}</tbody>`;
+  $('tarjetas').innerHTML = r.equipos.map((i) => { const e = estadoImp(i); return `<div><h4>${esc(nombreImp(i))} ${tipoImp(i)}</h4><p class="punto" style="--c:${e.c}">${i.sede ? `${esc(i.sede)} · ` : ''}${esc(e.txt)}</p>${barrasToner(i)}</div>`; }).join('');
+}
+async function revisarAhora(boton, despues) {
+  const t = boton.textContent; boton.disabled = true; boton.textContent = 'Revisando…';
+  try {
+    await api('revisar', {});
+    for (let n = 0; n < 150 && (await api('revisar')).revisando; n++) await new Promise((r) => setTimeout(r, 1000));
+    await despues();
+  } catch (e) { await preguntar('No se pudo revisar', e.message, 'Entendido'); } finally { boton.disabled = false; boton.textContent = t; }
+}
+$('panRevisar').onclick = () => revisarAhora($('panRevisar'), panel);
+$('tBuscar').onclick = () => buscar($('lista2'), $('tBuscarRes'), false);
+$('tIcono').onchange = async () => {
+  $('tIconoRes').textContent = '';
+  try { await api('bandeja', { activa: $('tIcono').checked }); $('tIconoRes').textContent = $('tIcono').checked ? 'Listo, el ícono aparece al lado del reloj.' : 'Listo, se ocultó el ícono.'; } catch (e) { $('tIconoRes').textContent = e.message; }
+};
+
+// Pedir toner o técnico por WhatsApp: se elige la impresora (y en las color, qué toner).
+let pedidoTipo = 'toner';
+async function abrirPedido(tipo) {
+  pedidoTipo = tipo; $('pRes').textContent = '';
+  $('pTit').textContent = tipo === 'toner' ? 'Pedir toner' : 'Pedir técnico';
+  try { if (!resumen) await cargarResumen(); } catch (e) { return preguntar('No pudimos traer tus impresoras', e.message, 'Entendido'); }
+  const eqs = resumen.equipos;
+  if (!eqs.length) return preguntar('No hay impresoras cargadas', 'Todavía no hay impresoras de JustPrint cargadas para este cliente.', 'Entendido');
+  const minimo = (i) => Math.min(101, ...toners(i).map((x) => x.nivel ?? 101));
+  const sugerida = tipo === 'toner' ? eqs.reduce((a, b) => (minimo(b) < minimo(a) ? b : a)) : eqs[0];
+  $('opcs').innerHTML = eqs.map((i, k) => `<label><input type="radio" name="imp" value="${k}" ${i === sugerida ? 'checked' : ''}><span>${esc(nombreImp(i))}<small>${i.sede ? `${esc(i.sede)} · ` : ''}serie ${esc(i.serie)}${tipo === 'toner' && minimo(i) <= 100 ? ` · toner ${minimo(i)}%` : ''}</small></span>${tipoImp(i)}</label>`).join('');
+  $('fallaTxt').value = ''; ver($('falla'), tipo === 'tecnico');
+  elegirImp(); ver($('pedido'), true); $('pSi').focus();
+}
+function impElegida() { return resumen.equipos[Number(document.querySelector('[name=imp]:checked')?.value ?? 0)]; }
+function elegirImp() {
+  const i = impElegida(); const mostrar = pedidoTipo === 'toner' && i.color;
+  ver($('colores'), mostrar);
+  if (mostrar) {
+    const t = toners(i); const lista = t.length ? t : ['negro', 'cian', 'magenta', 'amarillo'].map((c) => ({ color: c, nombre: COLORES[c][0], hex: COLORES[c][1], nivel: null }));
+    $('chips').innerHTML = lista.map((x) => `<label><input type="checkbox" value="${esc(x.nombre)}" ${x.nivel != null && x.nivel < 50 ? 'checked' : ''}><i style="background:${x.hex}"></i>${esc(x.nombre)}${x.nivel != null ? ` (${x.nivel}%)` : ''}</label>`).join('');
+  }
+}
+$('opcs').addEventListener('change', elegirImp);
+$('pNo').onclick = () => ver($('pedido'), false);
+$('pSi').onclick = async () => {
+  const i = impElegida();
+  const cols = [...document.querySelectorAll('#chips input:checked')].map((x) => x.value.toLowerCase());
+  if (pedidoTipo === 'toner' && i.color && !cols.length) { $('pRes').textContent = 'Elegí al menos un color.'; return; }
+  const que = pedidoTipo === 'toner' ? `toner${i.color ? ` ${cols.join(', ').replace(/, ([^,]*)$/, ' y $1')}` : ''}` : 'un técnico';
+  const falla = pedidoTipo === 'tecnico' && $('fallaTxt').value.trim() ? ` Le pasa: ${$('fallaTxt').value.trim()}.` : '';
+  const texto = `Hola, necesito ${que} para la ${nombreImp(i)} (${i.sede ? `${i.sede}, ` : ''}serie ${i.serie}).${falla} ${resumen.cliente || estado.cliente || ''}`.trim();
+  $('pSi').disabled = true;
+  try { await api('whatsapp', { texto }); ver($('pedido'), false); } catch (e) { $('pRes').textContent = e.message; } finally { $('pSi').disabled = false; }
+};
+document.addEventListener('click', (e) => { const w = e.target.closest('[data-wa]'); if (w) abrirPedido(w.dataset.wa); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') ver($('pedido'), false); });
+
+// Panelcito del ícono al lado del reloj
+async function mini() {
+  document.body.classList.add('mini'); ver(document.querySelector('.app'), false); ver($('mini'), true);
+  document.title = 'JustPrint · Mis impresoras';
+  try { estado = await api('estado'); } catch { /* sigue */ }
+  $('mCliente').textContent = estado.cliente || 'JustPrint'; $('mPie').textContent = textoChequeo();
+  try { const r = await cargarResumen(); if (!estado.cliente && r.cliente) $('mCliente').textContent = r.cliente; dibujarMini(r); } catch (e) { $('mCuerpo').innerHTML = `<div class="sec">${caja('mal', 'No pudimos traer los datos', e.message)}</div>`; }
+}
+function dibujarMini(r) {
+  const n = r.equipos.length; const tot = totalesMes(r); const [, , p1, act] = r.periodos;
+  $('mCant').textContent = `${n} ${n === 1 ? 'impresora' : 'impresoras'} de JustPrint`;
+  const est = r.equipos.map(estadoImp); const mal = est.filter((e) => e.txt !== 'Lista').length;
+  ver($('mChip'), n > 0); $('mChip').className = `chip${mal ? ' av' : ''}`; $('mChip').textContent = mal ? `${mal} para mirar` : 'Todo bien';
+  if (!n) { $('mCuerpo').innerHTML = '<div class="sec ap">Todavía no hay impresoras de JustPrint cargadas.</div>'; return; }
+  const h = tot[3]; const a = tot[2]; const mx = Math.max(1, total(h) || 0, total(a) || 0);
+  const dif = h && a && total(a) ? Math.round(((total(h) - total(a)) / total(a)) * 100) : null;
+  const mes = `<div class="sec"><div class="ap">${MES(act)} hasta hoy</div><div class="mes"><strong>${h ? `${fmt(total(h))} páginas` : 'Sin datos'}</strong>${dif != null && dif <= 0 ? `<span class="baja">${MES(p1)} completo: ${fmt(total(a))}</span>` : dif != null ? `<span>Ya ${dif}% más que ${MES(p1).toLowerCase()}</span>` : ''}</div>
+    <div class="comp"><span>${MES(act)}</span><div><i style="width:${Math.round(((total(h) || 0) / mx) * 100)}%;background:var(--cian)"></i></div><em>${h ? fmt(total(h)) : '—'}</em></div>
+    <div class="comp"><span>${MES(p1)}</span><div><i style="width:${Math.round(((total(a) || 0) / mx) * 100)}%;background:#8fa4b4"></i></div><em>${a ? fmt(total(a)) : '—'}</em></div></div>`;
+  $('mCuerpo').innerHTML = mes + r.equipos.map((i, k) => {
+    const m = i.meses[3]; const e = est[k];
+    const det = [i.sede, m ? `${fmt(total(m))} páginas este mes${i.color ? ` (${partido(i, m)})` : ''}` : 'sin páginas este mes todavía'].filter(Boolean).join(' · ');
+    return `<div class="mimp"><h3>${esc(nombreImp(i))} ${tipoImp(i)}<span class="punto" style="--c:${e.c}">${esc(e.txt)}</span></h3><p>${esc(det)}</p>${barrasToner(i)}</div>`;
+  }).join('');
+}
+$('mRevisar').onclick = () => revisarAhora($('mRevisar'), mini);
+$('mCompleto').onclick = async () => { await api('abrir', { vista: 'panel' }).catch(() => {}); window.close(); };
 function dibujarIps(ips) {
   $('tIps').innerHTML = ips.length ? ips.map((ip) => `<span>${esc(ip)}<button type="button" data-ip="${esc(ip)}" aria-label="Quitar ${esc(ip)}">×</button></span>`).join('') : '<small class="ayuda">Ninguna.</small>';
 }
@@ -441,8 +712,15 @@ $('tDesactivar').onclick = async () => {
 document.querySelectorAll('.cerrar').forEach((b) => { b.onclick = async () => { await api('cerrar', {}).catch(() => {}); window.close(); document.body.innerHTML = '<p style="padding:40px;font-size:18px">Ya podés cerrar esta ventana.</p>'; }; });
 
 (async () => {
+  const vista = location.hash.slice(1);
+  if (vista === 'mini') {
+    // Se cierra solo al tocar afuera, como los paneles de Windows.
+    window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && $('pedido').classList.contains('oculto')) window.close(); }, 250));
+    return mini();
+  }
   try { estado = await api('estado'); } catch { estado = {}; }
-  ir(estado.configurado && estado.tarea ? 5 : 0);
+  ir(estado.configurado && (estado.tarea || vista) ? 5 : 0);
+  if (/^pedir-(toner|tecnico)$/.test(vista) && estado.configurado) abrirPedido(vista.slice(6));
   if (!estado.windows) $('listoTxt').textContent = 'Listo. En Windows la toma automática queda activada; en este equipo, programala con cron.';
   else if (estado.proxima_toma) $('listoTxt').textContent = `Podés cerrar esta ventana. El programa sigue trabajando solo. ${estado.proxima_toma === 'hoy' ? 'La toma de contadores empieza hoy.' : `La primera toma de contadores va a ser el ${estado.proxima_toma}.`}`;
 })();

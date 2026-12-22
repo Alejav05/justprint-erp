@@ -83,3 +83,33 @@ export function abrirCarpeta() {
   if (esWindows) spawn('explorer', [CARPETA], { detached: true, stdio: 'ignore' }).unref();
   else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [CARPETA], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
 }
+
+/** Abre una dirección con el programa que corresponda (wa.me abre WhatsApp o el navegador). */
+export function abrirUrl(url) {
+  // rundll32 en vez de "cmd start": cmd interpretaría los % y & del mensaje.
+  if (esWindows) spawn('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+}
+
+const CLAVE_INICIO = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const VALOR_INICIO = 'JustPrint Contadores';
+
+/** Que el ícono arranque solo al iniciar sesión (para este usuario de Windows), o dejar de hacerlo. */
+export function fijarArranque(activo, ejecutable) {
+  if (!esWindows) return;
+  try {
+    if (activo) {
+      const { ejecutable: exe, args } = ejecutable ? { ejecutable, args: [] } : comandoCon();
+      const linea = [exe, ...args, 'bandeja'].map((x) => `"${x}"`).join(' ');
+      execFileSync('reg', ['add', CLAVE_INICIO, '/v', VALOR_INICIO, '/t', 'REG_SZ', '/d', linea, '/f'], { stdio: 'ignore', windowsHide: true });
+    } else execFileSync('reg', ['delete', CLAVE_INICIO, '/v', VALOR_INICIO, '/f'], { stdio: 'ignore', windowsHide: true });
+  } catch { /* si no estaba, no pasa nada */ }
+}
+
+/** Lanza el ícono al lado del reloj (otro proceso, sin consola). */
+export function lanzarBandeja(ejecutable) {
+  const { ejecutable: exe, args } = ejecutable ? { ejecutable, args: [] } : comandoCon();
+  spawn(exe, [...args, 'bandeja'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+
+export { navegadorApp };

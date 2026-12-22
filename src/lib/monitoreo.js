@@ -2,7 +2,7 @@
 // deduce de eso: conexión, días de toner que quedan, páginas del mes y qué hay que atender. No toca la facturación.
 import { aDia, hoy as hoyBA, json } from './fechas.js';
 import { equiposDelCliente, esLecturaDeMovimiento, normalizarSerie, periodoDeCorte } from './agentes.js';
-import { periodoDeLectura } from './contadores.js';
+import { consumoPeriodo, periodoDeLectura } from './contadores.js';
 
 export const UMBRAL_TONER = 15;
 export const DIAS_SIN_CONEXION = 2;
@@ -159,4 +159,45 @@ export async function fijarAvisos(db, { clienteId, equipoId = null, activo, usua
   if (equipoId == null) q.whereNull('equipo_id'); else q.where({ equipo_id: equipoId });
   await q.clone().del();
   if (activo) await db('monitoreo_avisos').insert({ cliente_id: clienteId, equipo_id: equipoId, created_by: usuarioId });
+}
+
+const mesAntes = (p, n) => { const [a, m] = p.split('-').map(Number); const d = new Date(Date.UTC(a, m - 1 - n, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+
+/**
+ * Resumen para el panel del cliente (ícono del agente): sus equipos de JustPrint con las páginas de los últimos 3 meses
+ * cerrados y del mes en curso, separadas en negro y color, el contador actual y el último estado (toner, errores).
+ * Las páginas de un mes cerrado salen de las tomas (lo que se factura); el mes en curso, de lo último que mandó el agente.
+ */
+export async function resumenCliente(db, clienteId, fecha = hoyBA()) {
+  const actual = fecha.slice(0, 7);
+  const periodos = [mesAntes(actual, 3), mesAntes(actual, 2), mesAntes(actual, 1), actual];
+  const eqs = await equiposDelCliente(db, clienteId, actual);
+  if (!eqs.length) return { periodos, equipos: [] };
+  const ids = eqs.map((e) => e.equipo_id);
+  const sedes = Object.fromEntries((await db('asignaciones_equipo as a').leftJoin('sedes as s', 's.id', 'a.sede_id').whereIn('a.equipo_id', ids).whereNull('a.hasta').select('a.equipo_id', 's.nombre')).map((x) => [x.equipo_id, x.nombre]));
+  const lecturas = await db('lecturas_contador').whereIn('equipo_id', ids).orderBy('fecha').orderBy('id');
+  const estados = await db('estado_equipos').whereIn('equipo_id', ids).where('fecha', '>=', `${mesAntes(actual, 1)}-01`).orderBy('fecha');
+  const equipos = eqs.map((e) => {
+    const ls = lecturas.filter((l) => l.equipo_id === e.equipo_id).map((l) => ({ ...l, fecha: aDia(l.fecha), per: periodoDeLectura({ ...l, fecha: aDia(l.fecha) }) }));
+    const color = e.tipo === 'color';
+    const ult = estados.filter((s) => s.equipo_id === e.equipo_id).at(-1);
+    const meses = periodos.map((p, i) => {
+      let c = consumoPeriodo(ls, p, e);
+      // Mes en curso sin toma todavía: contra lo último que informó el agente este mes.
+      if (!c && i === 3 && ult && aDia(ult.fecha).startsWith(p) && (ult.contador_negro != null || ult.contador_total != null)) {
+        const negro = ult.contador_negro ?? Math.max(0, (ult.contador_total ?? 0) - (ult.contador_color ?? 0));
+        c = consumoPeriodo([...ls.filter((l) => l.per < p), { contador_negro: negro, contador_color: ult.contador_color ?? 0, per: p, fecha: aDia(ult.fecha) }], p, e);
+        if (c) c.parcial = true;
+      }
+      return c ? { negro: c.negro, color: color ? c.color : 0, ...(c.meses > 1 ? { meses: c.meses } : {}), ...(c.parcial ? { hasta: aDia(ult.fecha) } : {}) } : null;
+    });
+    const ultLect = ls.filter((l) => !esLecturaDeMovimiento(l)).at(-1) ?? ls.at(-1);
+    const contador = ult && ult.contador_total != null ? { negro: ult.contador_negro, color: ult.contador_color, total: ult.contador_total, fecha: aDia(ult.fecha) }
+      : ultLect ? { negro: ultLect.contador_negro, color: ultLect.contador_color, total: ultLect.contador_negro + (color ? ultLect.contador_color : 0), fecha: ultLect.fecha } : null;
+    return {
+      serie: e.numero_serie, marca: e.marca, modelo: e.modelo, color, sede: sedes[e.equipo_id] ?? null, meses, contador,
+      estado: ult ? { fecha: aDia(ult.fecha), estado: ult.estado, errores: json(ult.errores, []), mensaje: ult.mensaje, insumos: json(ult.insumos, []) } : null,
+    };
+  });
+  return { periodos, equipos };
 }
