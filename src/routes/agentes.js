@@ -3,6 +3,7 @@
 // - /api/contadores/agentes y /api/contadores/recibidas: las usa la gente de JustPrint para dar de alta agentes y revisar lo que llegó.
 import { z } from 'zod';
 import { auditar } from '../lib/audit.js';
+import { cifrar, descifrar } from '../lib/secreto.js';
 import { clientesVisibles, puedeVerCliente } from '../lib/contexto.js';
 import { aDia, hoy, json } from '../lib/fechas.js';
 import { aprobarRecibida, parqueAjeno, CORTE_DESDE_DIA, CORTE_HASTA_DIA, equiposDelCliente, hashToken, nuevoToken, periodoDeCorte, procesarLectura } from '../lib/agentes.js';
@@ -92,14 +93,14 @@ export default async function rutasAgentes(app, { db }) {
   app.get('/api/contadores/agentes', { preHandler: [auth, requerirPermiso('contadores.ver')] }, async (req) => {
     const v = await clientesVisibles(db, req.ctx);
     const q = db('agentes_contadores as a').join('clientes as c', 'c.id', 'a.cliente_id').whereNull('a.deleted_at').orderBy('c.razon_social').orderBy('a.id')
-      .select('a.id', 'a.cliente_id', 'a.nombre', 'a.token_pista', 'a.activo', 'a.ultima_conexion', 'a.ultima_ip', 'a.version', 'a.equipo_host', 'a.created_at', 'c.razon_social', 'c.nombre_comercial');
+      .select('a.id', 'a.cliente_id', 'a.nombre', 'a.token_pista', db.raw('a.token_cifrado is not null as token_visible'), 'a.activo', 'a.ultima_conexion', 'a.ultima_ip', 'a.version', 'a.equipo_host', 'a.created_at', 'c.razon_social', 'c.nombre_comercial');
     if (v) q.whereIn('a.cliente_id', v.length ? v : [0]);
     const agentes = await q;
     const ultimas = agentes.length ? await db('lecturas_agente').whereIn('agente_id', agentes.map((a) => a.id)).groupBy('agente_id', 'estado').select('agente_id', 'estado').count({ n: '*' }).max({ ultima: 'created_at' }) : [];
     return agentes.map((a) => {
       const mias = ultimas.filter((u) => u.agente_id === a.id);
       const por = Object.fromEntries(mias.map((u) => [u.estado, Number(u.n)]));
-      return { ...a, activo: Boolean(a.activo), cliente: a.nombre_comercial || a.razon_social, lecturas: por, ultima_lectura: mias.map((u) => u.ultima).sort().at(-1) ?? null };
+      return { ...a, activo: Boolean(a.activo), token_visible: Boolean(a.token_visible), cliente: a.nombre_comercial || a.razon_social, lecturas: por, ultima_lectura: mias.map((u) => u.ultima).sort().at(-1) ?? null };
     });
   });
 
@@ -108,7 +109,7 @@ export default async function rutasAgentes(app, { db }) {
     const d = z.object({ cliente_id: z.number().int().positive(), nombre: z.string().trim().min(1).max(120) }).parse(req.body);
     if (!(await puedeVerCliente(db, req.ctx, d.cliente_id))) return reply.code(404).send({ error: 'no_encontrado' });
     const token = nuevoToken();
-    const [id] = await db('agentes_contadores').insert({ cliente_id: d.cliente_id, nombre: d.nombre, token_hash: hashToken(token), token_pista: token.slice(-6), created_by: req.ctx.id, updated_by: req.ctx.id });
+    const [id] = await db('agentes_contadores').insert({ cliente_id: d.cliente_id, nombre: d.nombre, token_hash: hashToken(token), token_pista: token.slice(-6), token_cifrado: cifrar(token), created_by: req.ctx.id, updated_by: req.ctx.id });
     await auditar(db, { usuarioId: req.ctx.id, ip: req.ip }, 'crear', 'agentes_contadores', id, null, { cliente_id: d.cliente_id, nombre: d.nombre });
     return reply.code(201).send({ id, token });
   });
@@ -123,8 +124,17 @@ export default async function rutasAgentes(app, { db }) {
   app.post('/api/contadores/agentes/:id/token', { preHandler: administrar }, async (req, reply) => {
     const a = await agenteVisible(req); if (!a) return reply.code(404).send({ error: 'no_encontrado' });
     const token = nuevoToken();
-    await db('agentes_contadores').where({ id: a.id }).update({ token_hash: hashToken(token), token_pista: token.slice(-6), updated_by: req.ctx.id, updated_at: ahoraSql() });
+    await db('agentes_contadores').where({ id: a.id }).update({ token_hash: hashToken(token), token_pista: token.slice(-6), token_cifrado: cifrar(token), updated_by: req.ctx.id, updated_at: ahoraSql() });
     await auditar(db, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'agentes_contadores', a.id, { token_pista: a.token_pista }, { token_pista: token.slice(-6) });
+    return { token };
+  });
+
+  /** Ver el token completo (para cargarlo en el agente). Los creados antes de guardarse cifrados no se pueden recuperar. */
+  app.get('/api/contadores/agentes/:id/token', { preHandler: administrar }, async (req, reply) => {
+    const a = await agenteVisible(req); if (!a) return reply.code(404).send({ error: 'no_encontrado' });
+    const token = a.token_cifrado ? descifrar(a.token_cifrado) : null;
+    if (!token || hashToken(token) !== a.token_hash) return reply.code(404).send({ error: 'token_no_disponible' });
+    await auditar(db, { usuarioId: req.ctx.id, ip: req.ip }, 'otro', 'agentes_contadores', a.id, null, { vio_token: a.token_pista });
     return { token };
   });
 
