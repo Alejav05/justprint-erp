@@ -17,8 +17,14 @@ Además de la toma de fin de mes, la tarea programada manda una vez por día el 
 
 ## Instalación en un cliente (Windows)
 
-Lo más simple: **doble clic en `agente-contadores.exe`** abre un menú (configurar, buscar impresoras, probar, diagnóstico, instalar la toma automática). Para instalar la toma automática hay que abrirlo con *clic derecho › Ejecutar como administrador*. Lo mismo por consola:
+Lo más simple (desde la versión 1.5): **doble clic en `agente-contadores.exe`**. Se abre una ventana con el logo de JustPrint que guía en 4 pasos:
 
+1. **Conectar:** pegar el código del agente (el token `jpa_…` que da el ERP). Muestra el cliente y cuántas impresoras espera.
+2. **Impresoras:** busca solo en la red y marca cuáles son de JustPrint; avisa las que faltan y deja agregar una IP a mano.
+3. **Automático:** el botón *Activar* crea la tarea programada. Windows pide permiso de administrador: hay que tocar *Sí*. Ya no hace falta abrirlo con clic derecho.
+4. **Listo.** Al abrirlo de nuevo muestra un panel con el estado, las impresoras y el toner. Las opciones técnicas (tomar ahora, mandar el estado al Monitoreo, diagnóstico de una IP, IPs fijas, menú de consola, desactivar) están en *Opciones para el técnico*.
+
+La ventana la dibuja el Edge que ya trae Windows (modo aplicación, sin barra de direcciones): no se instala nada más. Es un servidor chico que solo atiende en `127.0.0.1`, con una dirección secreta distinta cada vez, y se cierra solo al cerrar la ventana. El menú de consola de siempre sigue con `agente-contadores menu`. Lo mismo por consola:
 
 1. En el ERP: **Contadores › Toma automática › Nuevo agente**. Elegí el cliente, poné un nombre (por ejemplo "Recepción") y copiá el token. Se muestra una sola vez.
 2. Copiá `agente-contadores.exe` a la PC del cliente, en `C:\Program Files\JustPrint\` (cualquier PC que quede prendida y esté en la misma red que las impresoras).

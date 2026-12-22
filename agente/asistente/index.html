@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JustPrint · Toma de contadores</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,{{ISO}}">
+<style>
+@font-face{font-family:Figtree;src:url(data:font/woff2;base64,{{FUENTE}}) format("woff2");font-weight:300 900;font-display:swap}
+:root{--navy:#0D1B2A;--cian:#00BCD4;--cos:#007E8C;--borde:#E1E7EC;--suave:#F3F6F9;--titulo:#0D1B2A;--texto:#3A4C5A;--gris:#6B7C88;--ok:#1E7A46;--okbg:#E4F7EC;--av:#8A5200;--avbg:#FFF3DC;--mal:#A32626;--malbg:#FDECEC}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:#fff;color:var(--texto);font:16px/1.55 Figtree,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit}
+.app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+aside{background:var(--navy);color:#cfdbe4;padding:26px 22px;display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100vh}
+aside img{width:170px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+ol li{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:8px;font-weight:600;font-size:15px;color:#8fa4b4}
+ol li b{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;border:2px solid #34506a;font-size:13px}
+ol li.act{background:rgba(0,188,212,.14);color:#fff}
+ol li.act b{border-color:var(--cian);background:var(--cian);color:var(--navy)}
+ol li.ok{color:#cfdbe4}
+ol li.ok b{border-color:#2FB37A;background:#2FB37A;color:#fff}
+.lado{display:grid;gap:4px;font-size:14px}
+.lado strong{color:#fff;font-size:16px}
+aside small{margin-top:auto;color:#6f879a;font-size:12.5px}
+main{padding:34px 40px;display:flex;flex-direction:column;min-height:100vh}
+.paso{display:none;flex:1;flex-direction:column}
+.paso.vis{display:flex}
+h1{font-size:28px;line-height:1.12;color:var(--titulo);margin:0 0 8px;letter-spacing:-.015em}
+h3{font-size:16px;color:var(--titulo);margin:0 0 10px}
+.lead{margin:0 0 24px;max-width:62ch;color:var(--gris);font-size:16.5px}
+.pie{margin-top:auto;padding-top:24px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.btn{min-height:46px;padding:0 22px;border-radius:10px;border:1px solid #CBD8DE;background:#fff;color:var(--titulo);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--cos)}
+.chico{min-height:38px;padding:0 14px;font-size:14.5px}
+.prim{background:var(--cian);border-color:var(--cian);color:var(--navy)}
+.prim:hover{background:#12c9df}
+.peligro{color:var(--mal)}
+.btn[disabled]{opacity:.5;cursor:default}
+.link{background:none;border:0;color:var(--cos);font-weight:700;cursor:pointer;padding:6px 0;min-height:36px}
+.link:hover{text-decoration:underline}
+:focus-visible{outline:3px solid rgba(0,188,212,.6);outline-offset:2px}
+.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tres div{background:var(--suave);border-radius:12px;padding:18px}
+.tres strong{display:block;color:var(--titulo);font-size:16px;margin:8px 0 2px}
+.tres span{font-size:14px;color:var(--gris)}
+.tres .num{width:34px;height:34px;border-radius:50%;background:var(--cian);color:var(--navy);font-weight:800;display:grid;place-items:center;font-size:15px}
+label{display:block;font-weight:700;color:var(--titulo);margin:0 0 8px}
+.campo{display:flex;gap:10px;flex-wrap:wrap}
+.campo input{flex:1 1 260px;min-height:50px;border:1.5px solid #CBD8DE;border-radius:10px;padding:0 14px;font-size:17px;color:var(--titulo)}
+.campo input:focus{border-color:var(--cian);outline:none}
+.campo.corto input{min-height:40px;font-size:15px;flex-basis:180px}
+.ayuda{font-size:14px;color:var(--gris);margin:8px 0 0}
+.caja{border-radius:12px;padding:16px 18px;margin-top:18px;display:flex;gap:14px;align-items:flex-start}
+.caja.ok{background:var(--okbg);color:var(--ok)}
+.caja.av{background:var(--avbg);color:var(--av)}
+.caja.mal{background:var(--malbg);color:var(--mal)}
+.caja .ico{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;background:currentColor}
+.caja .ico svg{width:17px;height:17px;stroke:#fff;fill:none;stroke-width:3;stroke-linecap:round}
+.caja p{margin:2px 0 0;font-size:14.5px}
+.caja ul{margin:6px 0 0;padding-left:18px;font-size:14.5px}
+.caja b{font-size:16px}
+.oculto{display:none!important}
+.radar{display:flex;align-items:center;gap:18px;margin:0 0 18px}
+.prog{flex:1;height:10px;border-radius:5px;background:var(--suave);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--cian);transition:width .25s}
+.prog.loop i{width:35%!important;animation:loop 1.2s ease-in-out infinite}
+@keyframes loop{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.lista{display:grid;gap:10px}
+.imp{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;border:1px solid var(--borde);border-radius:12px;padding:12px 14px;animation:entra .35s ease both}
+.imp svg{width:44px;height:44px}
+.imp strong{display:block;color:var(--titulo)}
+.imp small{color:var(--gris);font-size:13.5px}
+.imp small.alerta{color:var(--mal);font-weight:600}
+.tag{font-size:13px;font-weight:700;padding:4px 10px;border-radius:20px;white-space:nowrap}
+.tag.jp{background:var(--okbg);color:var(--ok)}
+.tag.otra{background:var(--suave);color:var(--gris)}
+@keyframes entra{from{opacity:0;transform:translateY(6px)}}
+.grande{display:grid;place-items:center;text-align:center;gap:6px;padding:30px 0 10px}
+.grande .circ{width:84px;height:84px;border-radius:50%;background:var(--okbg);display:grid;place-items:center}
+.grande .circ svg{width:44px;height:44px;stroke:#2FB37A;fill:none;stroke-width:3}
+.checks{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.checks li{display:flex;gap:12px;align-items:flex-start;background:var(--suave);border-radius:12px;padding:14px 16px}
+.checks li b{color:var(--titulo);display:block}
+.checks li span{font-size:14px;color:var(--gris)}
+.checks .dot{width:34px;height:34px;flex:none;border-radius:10px;background:#E1F5F8;display:grid;place-items:center}
+.checks .dot svg{width:20px;height:20px;stroke:var(--cos);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.checks .hecho .dot{background:#2FB37A}.checks .hecho .dot svg{stroke:#fff}
+.nota{font-size:14px;color:var(--gris);margin:12px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.kpis div{background:var(--suave);border-radius:12px;padding:16px}
+.kpis small{color:var(--gris);font-size:13.5px}
+.kpis strong{display:block;color:var(--titulo);font-size:21px;line-height:1.2;margin-top:4px}
+.estado{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.estado::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.estado.si{color:var(--ok)}.estado.no{color:var(--av)}
+.fila{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin:0 0 12px}
+details{margin-top:22px;border-top:1px solid var(--borde);padding-top:12px}
+summary{cursor:pointer;font-weight:700;color:var(--cos);min-height:36px;display:flex;align-items:center}
+.acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.tec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.tec section{border:1px solid var(--borde);border-radius:12px;padding:14px 16px}
+.tec p{margin:0 0 10px;font-size:14px;color:var(--gris)}
+.ips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ips span{background:var(--suave);border-radius:20px;padding:4px 6px 4px 12px;font-size:14px;display:inline-flex;align-items:center;gap:4px}
+.ips button{border:0;background:none;cursor:pointer;color:var(--gris);font-size:16px;width:26px;height:26px;border-radius:50%}
+.ips button:hover{background:#dfe7ec}
+.res{font-size:14px;margin-top:10px;white-space:pre-line}
+.dialogo{position:fixed;inset:0;background:rgba(13,27,42,.45);display:grid;place-items:center;padding:20px}
+.dialogo>div{background:#fff;border-radius:14px;padding:24px;max-width:460px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.dialogo p{margin:0 0 18px}
+.cargando{display:flex;align-items:center;gap:12px;color:var(--gris);padding:14px}
+.girar{width:20px;height:20px;border-radius:50%;border:3px solid var(--borde);border-top-color:var(--cian);animation:gira .8s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+@media(max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:14px 18px}aside img{width:120px}ol{grid-auto-flow:column;gap:2px}ol li span,aside small,.lado{display:none}ol li{padding:6px}main{padding:22px 18px;min-height:0}.tres,.kpis,.tec{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+ <aside>
+  <img src="data:image/png;base64,{{LOGO}}" alt="JustPrint">
+  <ol id="pasos">
+   <li><b>1</b><span>Bienvenida</span></li>
+   <li><b>2</b><span>Conectar</span></li>
+   <li><b>3</b><span>Impresoras</span></li>
+   <li><b>4</b><span>Automático</span></li>
+   <li><b>5</b><span>Listo</span></li>
+  </ol>
+  <div class="lado oculto" id="lado"><span>Conectado a</span><strong id="ladoCliente"></strong><span id="ladoAgente"></span></div>
+  <small>Toma de contadores {{VERSION}}<br>¿Dudas? Comunicate con soporte de JustPrint.</small>
+ </aside>
+ <main>
+
+  <section class="paso" data-p="0">
+   <h1>Hola, vamos a dejar todo listo</h1>
+   <p class="lead">Este programa lee los contadores de las impresoras de JustPrint y los manda solo a fin de mes. Tarda unos 3 minutos y no hace falta saber nada técnico.</p>
+   <div class="tres">
+    <div><span class="num">1</span><strong>Pegás un código</strong><span>Te lo pasa JustPrint, por mail o WhatsApp.</span></div>
+    <div><span class="num">2</span><strong>Buscamos las impresoras</strong><span>Automático, en la red de esta oficina.</span></div>
+    <div><span class="num">3</span><strong>Lo dejamos andando</strong><span>Corre solo, aunque nadie abra este programa.</span></div>
+   </div>
+   <div class="pie"><span></span><button class="btn prim" data-ir="1">Empezar</button></div>
+  </section>
+
+  <section class="paso" data-p="1">
+   <h1>Conectar con JustPrint</h1>
+   <p class="lead">Pegá el código de conexión que te mandamos. Empieza con <b>jpa_</b>.</p>
+   <div class="caja ok oculto" id="conActual"><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span><div><b id="conActualTxt"></b><p>Si es correcto, seguí. Si no, pegá un código nuevo abajo.</p></div></div>
+   <div style="margin-top:20px">
+    <label for="token">Código de conexión</label>
+    <div class="campo"><input id="token" placeholder="jpa_..." autocomplete="off" spellcheck="false"><button class="btn" id="pegar" type="button">Pegar</button></div>
+    <p class="ayuda">¿No lo tenés? Pedíselo a tu contacto de JustPrint.</p>
+    <button class="link" id="verUrl" type="button">Cambiar la dirección del sistema</button>
+    <div class="campo corto oculto" id="cajaUrl"><input id="url" autocomplete="off" spellcheck="false"></div>
+   </div>
+   <div class="caja ok oculto" id="conOk"><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span><div><b id="conOkTxt"></b><p id="conOkSub"></p></div></div>
+   <div class="caja mal oculto" id="conMal"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6v8M12 18v.5"/></svg></span><div><b>No se pudo conectar</b><p id="conMalTxt"></p></div></div>
+   <div class="pie"><button class="btn" data-ir="0">Atrás</button><span><button class="btn oculto" id="seguirActual" data-ir="2">Seguir con esta conexión</button> <button class="btn prim" id="conectar">Conectar</button></span></div>
+  </section>
+
+  <section class="paso" data-p="2">
+   <h1 id="busTit">Buscando impresoras…</h1>
+   <p class="lead" id="busSub">Revisamos la red de esta oficina. No toques nada, es un momento.</p>
+   <div class="radar" id="radar"><div class="prog" id="prog"><i id="barra"></i></div><span id="pct">0%</span></div>
+   <div class="lista" id="lista"></div>
+   <div id="busRes"></div>
+   <div class="oculto" id="cajaIp" style="margin-top:16px">
+    <label for="ipNueva">¿Sabés la IP de la impresora que falta? Agregala:</label>
+    <div class="campo corto"><input id="ipNueva" placeholder="192.168.1.50" inputmode="decimal"><button class="btn chico" id="agregarIp" type="button">Agregar y buscar de nuevo</button></div>
+   </div>
+   <div class="pie"><button class="btn" id="rebuscar" disabled>Buscar de nuevo</button><button class="btn prim" id="sig2" disabled>Siguiente</button></div>
+  </section>
+
+  <section class="paso" data-p="3">
+   <h1>Dejarlo andando solo</h1>
+   <p class="lead" id="actLead">Al tocar <b>Activar</b> queda haciendo las dos cosas. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.</p>
+   <ul class="checks" id="checks">
+    <li><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><div><b>Todos los días</b><span>Revisa toner, errores y que las impresoras estén prendidas.</span></div></li>
+    <li><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M6 17H4v-7h16v7h-2M7 14h10v6H7z"/></svg></span><div><b>Los últimos días del mes</b><span>Toma los contadores para la factura. Si la PC está apagada, reintenta hasta el día 10.</span></div></li>
+   </ul>
+   <p class="nota">Funciona con la PC prendida, aunque nadie haya iniciado sesión. Corre en segundo plano, sin abrir ventanas.</p>
+   <div class="caja mal oculto" id="actMal"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6v8M12 18v.5"/></svg></span><div><b>No se pudo activar</b><p id="actMalTxt"></p></div></div>
+   <div class="pie"><button class="btn" data-ir="2">Atrás</button><button class="btn prim" id="activar">Activar</button></div>
+  </section>
+
+  <section class="paso" data-p="4">
+   <div class="grande">
+    <span class="circ"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>
+    <h1>¡Listo! Ya está funcionando</h1>
+    <p class="lead" style="margin:0 auto" id="listoTxt">Podés cerrar esta ventana. El programa sigue trabajando solo.</p>
+   </div>
+   <div class="pie" style="justify-content:center"><button class="btn" data-ir="5">Ver panel</button><button class="btn prim cerrar">Cerrar</button></div>
+  </section>
+
+  <section class="paso" data-p="5">
+   <div class="fila"><h1 id="panCliente" style="margin:0"></h1><span class="estado" id="panEstado"></span></div>
+   <div class="caja av oculto" id="panFalta"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6v8M12 18v.5"/></svg></span><div><b>La toma automática no está activada</b><p>Sin esto no se mandan los contadores a fin de mes.</p><div class="acciones"><button class="btn chico prim" data-ir="3">Activar ahora</button></div></div></div>
+   <div class="kpis" style="margin-top:16px">
+    <div><small>Impresoras de JustPrint</small><strong id="kEnc">…</strong></div>
+    <div><small>Último chequeo</small><strong id="kChe">…</strong></div>
+    <div><small>Próxima toma de contadores</small><strong id="kPro">…</strong></div>
+   </div>
+   <div class="fila"><h3 style="margin:0">Impresoras en esta red</h3><button class="btn chico" id="panRevisar">Revisar ahora</button></div>
+   <div class="lista" id="lista2"></div>
+   <div id="panRes"></div>
+   <p class="nota oculto" id="panPend"></p>
+   <details id="tecnico">
+    <summary>Opciones para el técnico</summary>
+    <div class="tec">
+     <section><h3>Contadores</h3><p>Toma real del período, la misma que la de fin de mes. Va directo al sistema.</p><button class="btn chico" id="tTomar">Tomar contadores ahora</button><div class="res" id="tTomarRes"></div></section>
+     <section><h3>Monitoreo</h3><p>Manda ahora toner, errores y contadores del día al panel Monitoreo. No factura.</p><button class="btn chico" id="tMon">Mandar estado ahora</button><div class="res" id="tMonRes"></div></section>
+     <section><h3>Diagnóstico de una impresora</h3><p>Lee una impresora por su IP y muestra lo que informa.</p><div class="campo corto"><input id="tDiagIp" placeholder="192.168.1.50" inputmode="decimal"><button class="btn chico" id="tDiag">Leer</button></div><div class="res" id="tDiagRes"></div></section>
+     <section><h3>IPs fijas</h3><p>Para impresoras en otra red que la búsqueda no encuentra.</p><div class="campo corto"><input id="tIp" placeholder="10.0.5.20" inputmode="decimal"><button class="btn chico" id="tIpAgregar">Agregar</button></div><div class="ips" id="tIps"></div></section>
+    </div>
+    <div class="acciones" style="margin-top:14px">
+     <button class="btn chico" data-ir="1">Cambiar código</button>
+     <button class="btn chico" id="tConsola">Abrir menú de consola</button>
+     <button class="btn chico" id="tCarpeta">Abrir carpeta de archivos</button>
+     <button class="btn chico peligro" id="tDesactivar">Desactivar toma automática</button>
+    </div>
+   </details>
+   <div class="pie"><span></span><button class="btn cerrar">Cerrar</button></div>
+  </section>
+
+ </main>
+</div>
+<div class="dialogo oculto" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTit"><div><h3 id="dlgTit"></h3><p id="dlgTxt"></p><div class="acciones" style="justify-content:flex-end"><button class="btn chico" id="dlgNo">Cancelar</button><button class="btn chico prim" id="dlgSi"></button></div></div></div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ver = (el, si) => el.classList.toggle('oculto', !si);
+async function api(ruta, cuerpo) {
+  const r = await fetch(`api/${ruta}`, cuerpo === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Algo salió mal. Probá de nuevo.');
+  return d;
+}
+// La ventana avisa que sigue abierta; si se cierra, el programa termina solo.
+setInterval(() => api('latido', {}).catch(() => {}), 5000);
+
+const ERRORES = { sin_toner: 'Sin toner', poco_toner: 'Poco toner', sin_papel: 'Sin papel', poco_papel: 'Poco papel', atasco: 'Atasco de papel', tapa_abierta: 'Tapa abierta', service: 'Pide service', fuera_de_linea: 'Fuera de línea', falta_insumo: 'Falta un insumo', mantenimiento_vencido: 'Mantenimiento vencido', bandeja_vacia: 'Bandeja vacía' };
+const ico = (color) => `<svg viewBox="0 0 44 44" aria-hidden="true"><rect x="6" y="14" width="32" height="18" rx="4" fill="#0D1B2A"/><rect x="12" y="6" width="20" height="9" rx="2" fill="#CBD8DE"/><rect x="12" y="27" width="20" height="11" rx="2" fill="#fff" stroke="#CBD8DE"/><circle cx="32" cy="20" r="2.5" fill="${color ? '#00BCD4' : '#8fa4b4'}"/></svg>`;
+function fila(i) {
+  const tipo = i.es_color == null ? '' : i.es_color ? 'Color' : 'Monocromo';
+  const det = [i.ip, tipo, i.toner != null ? `Toner ${i.toner}%` : ''].filter(Boolean).join(' · ');
+  const err = (i.errores || []).map((e) => ERRORES[e]).filter(Boolean).join(', ');
+  const m = String(i.modelo || ''); const mk = String(i.marca || '');
+  const titulo = m ? (m.toLowerCase().includes(mk.toLowerCase()) ? m : `${mk} ${m}`) : (mk || 'Impresora');
+  return `<div class="imp">${ico(i.es_color)}<div><strong>${esc(titulo)}</strong><small>${esc(det)}${i.serie ? ` · Serie ${esc(i.serie)}` : ''}</small>${err ? `<small class="alerta">${esc(err)}</small>` : ''}</div><span class="tag ${i.de_justprint ? 'jp' : 'otra'}">${i.de_justprint ? 'De JustPrint' : 'Otra impresora'}</span></div>`;
+}
+const caja = (tipo, titulo, texto, lista) => `<div class="caja ${tipo}"><span class="ico"><svg viewBox="0 0 24 24"><path d="${tipo === 'ok' ? 'M5 12l5 5 9-10' : 'M12 6v8M12 18v.5'}"/></svg></span><div><b>${esc(titulo)}</b>${texto ? `<p>${esc(texto)}</p>` : ''}${lista && lista.length ? `<ul>${lista.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div></div>`;
+const cuando = (iso) => {
+  if (!iso) return 'Todavía no';
+  const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso); const hoy = new Date();
+  const mismo = d.toDateString() === hoy.toDateString();
+  if (iso.length === 10) return mismo ? 'Hoy' : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+  return mismo ? `Hoy, ${d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+};
+
+function preguntar(titulo, texto, si) {
+  return new Promise((resolve) => {
+    $('dlgTit').textContent = titulo; $('dlgTxt').textContent = texto; $('dlgSi').textContent = si; ver($('dlg'), true); $('dlgSi').focus();
+    const fin = (v) => { ver($('dlg'), false); $('dlgSi').onclick = $('dlgNo').onclick = null; resolve(v); };
+    $('dlgSi').onclick = () => fin(true); $('dlgNo').onclick = () => fin(false);
+  });
+}
+
+let estado = {};
+const pasos = [...document.querySelectorAll('.paso')]; const items = [...document.querySelectorAll('#pasos li')];
+let actual = -1;
+function ir(n) {
+  actual = n;
+  pasos.forEach((p, i) => p.classList.toggle('vis', i === n));
+  items.forEach((li, i) => { li.className = i < n ? 'ok' : i === n ? 'act' : ''; });
+  ver($('pasos'), n !== 5); ver($('lado'), n === 5 && Boolean(estado.cliente));
+  if (n === 1) prepararConectar();
+  if (n === 2) buscar($('lista'), $('busRes'), true);
+  if (n === 3) prepararActivar();
+  if (n === 5) panel();
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-ir]'); if (b) ir(Number(b.dataset.ir)); });
+
+// Paso 2: conectar
+function prepararConectar() {
+  ver($('conOk'), false); ver($('conMal'), false);
+  $('url').value = estado.erp_url || '';
+  const ya = estado.configurado && estado.cliente;
+  ver($('conActual'), ya); ver($('seguirActual'), ya);
+  if (ya) $('conActualTxt').textContent = `Ya está conectado a ${estado.cliente}${estado.agente ? ` (${estado.agente})` : ''}`;
+  $('conectar').textContent = 'Conectar'; $('conectar').onclick = conectar;
+  setTimeout(() => $('token').focus(), 50);
+}
+$('verUrl').onclick = () => { ver($('cajaUrl'), true); $('url').focus(); };
+$('pegar').onclick = async () => {
+  try { $('token').value = (await navigator.clipboard.readText()).trim(); } catch { $('token').focus(); $('conMalTxt').textContent = 'Hacé clic en el cuadro y apretá Ctrl+V para pegar.'; ver($('conMal'), true); }
+};
+$('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') conectar(); });
+async function conectar() {
+  const b = $('conectar'); ver($('conMal'), false); ver($('conOk'), false);
+  b.disabled = true; b.textContent = 'Conectando…';
+  try {
+    const r = await api('conectar', { token: $('token').value, url: $('url').value });
+    estado = { ...estado, configurado: true, cliente: r.cliente, agente: r.agente, esperados: r.equipos.length };
+    $('conOkTxt').textContent = `Conectado: ${r.cliente}${r.agente ? `, ${r.agente}` : ''}`;
+    $('conOkSub').textContent = r.equipos.length ? `JustPrint espera ${r.equipos.length} ${r.equipos.length === 1 ? 'impresora' : 'impresoras'} en esta oficina.` : 'Todavía no hay impresoras de JustPrint cargadas para este cliente. Podés seguir igual.';
+    ver($('conOk'), true); ver($('conActual'), false); ver($('seguirActual'), false);
+    b.textContent = 'Siguiente'; b.onclick = () => ir(2);
+  } catch (e) { $('conMalTxt').textContent = e.message; ver($('conMal'), true); b.textContent = 'Conectar'; } finally { b.disabled = false; }
+}
+
+// Paso 3 y panel: buscar impresoras
+let buscando = null;
+async function buscar(lista, res, enAsistente) {
+  if (buscando) return buscando;
+  buscando = (async () => {
+    lista.innerHTML = ''; res.innerHTML = '';
+    if (enAsistente) {
+      $('sig2').disabled = $('rebuscar').disabled = true; ver($('radar'), true); ver($('cajaIp'), false);
+      $('busTit').textContent = 'Buscando impresoras…'; $('busSub').textContent = 'Revisamos la red de esta oficina. No toques nada, es un momento.';
+    } else lista.innerHTML = '<div class="cargando"><span class="girar"></span>Revisando las impresoras de la red…</div>';
+    try {
+      let b = await api('buscar', {});
+      while (!b.listo) {
+        if (enAsistente) {
+          const p = b.total ? Math.round((b.hechas / b.total) * 100) : 0;
+          $('prog').classList.toggle('loop', b.fase === 'detalle');
+          $('barra').style.width = `${p}%`; $('pct').textContent = b.fase === 'detalle' ? 'Leyendo toner…' : `${p}%`;
+        }
+        await new Promise((r) => setTimeout(r, 400));
+        b = await api('buscar');
+      }
+      if (b.error) throw new Error(b.error);
+      $('prog').classList.remove('loop'); $('barra').style.width = '100%'; $('pct').textContent = '100%';
+      const imps = b.impresoras || []; const jp = imps.filter((x) => x.de_justprint).length; const otras = imps.length - jp;
+      lista.innerHTML = imps.map(fila).join('');
+      const tips = ['Que esté prendida y conectada a la red (no por USB).', 'Que esté en la misma red que esta PC.', 'Si sabés su IP, agregala abajo.'];
+      let html = b.aviso ? caja('av', 'Sin conexión con JustPrint', b.aviso) : '';
+      if (!imps.length) html += caja('av', 'No encontramos ninguna impresora', 'Revisá:', tips);
+      else if (b.esperados === 0 && estado.configurado) html += caja('av', `Encontramos ${imps.length} ${imps.length === 1 ? 'impresora' : 'impresoras'}`, 'JustPrint todavía no tiene impresoras cargadas para este cliente. Quedan anotadas igual.');
+      else if (b.faltan && b.faltan.length) html += caja('av', `Encontramos ${jp} de ${b.esperados} impresoras de JustPrint`, 'Faltan estas. Revisá que estén prendidas y en la red:', b.faltan.map((f) => `${[f.marca, f.modelo].filter(Boolean).join(' ')} (serie ${f.serie})`));
+      else if (jp) html += caja('ok', jp === 1 ? 'Encontramos la impresora de JustPrint' : `Encontramos las ${jp} impresoras de JustPrint`, otras ? `${otras === 1 ? 'La otra también queda anotada' : `Las otras ${otras} también quedan anotadas`}, no hace falta hacer nada con ellas.` : '');
+      res.innerHTML = html;
+      if (enAsistente) {
+        $('busTit').textContent = imps.length ? 'Impresoras encontradas' : 'No encontramos impresoras';
+        $('busSub').textContent = imps.length ? 'Estas son las impresoras que vimos en la red.' : 'Podés buscar de nuevo o seguir y revisarlo después.';
+        ver($('radar'), false); ver($('cajaIp'), !imps.length || (b.faltan && b.faltan.length));
+      }
+      return b;
+    } catch (e) {
+      lista.innerHTML = ''; res.innerHTML = caja('mal', 'No se pudo buscar', e.message);
+      if (enAsistente) { $('busTit').textContent = 'Hubo un problema'; ver($('radar'), false); }
+    } finally {
+      if (enAsistente) $('sig2').disabled = $('rebuscar').disabled = false;
+      buscando = null;
+    }
+  })();
+  return buscando;
+}
+$('rebuscar').onclick = () => buscar($('lista'), $('busRes'), true);
+$('sig2').onclick = () => ir(3);
+$('agregarIp').onclick = async () => {
+  try { await api('ip', { ip: $('ipNueva').value }); $('ipNueva').value = ''; buscar($('lista'), $('busRes'), true); } catch (e) { $('busRes').insertAdjacentHTML('afterbegin', caja('mal', e.message)); }
+};
+
+// Paso 4: activar
+function prepararActivar() {
+  ver($('actMal'), false);
+  const li = [...$('checks').children];
+  li.forEach((x) => x.classList.toggle('hecho', Boolean(estado.tarea)));
+  $('activar').textContent = estado.tarea ? 'Siguiente' : 'Activar';
+  $('actLead').innerHTML = estado.tarea ? 'Ya estaba activado en esta PC. No hace falta hacer nada más.' : 'Al tocar <b>Activar</b> queda haciendo las dos cosas. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.';
+}
+$('activar').onclick = async () => {
+  if (estado.tarea) return ir(4);
+  const b = $('activar'); ver($('actMal'), false); b.disabled = true; b.textContent = 'Esperando el permiso de Windows…';
+  try {
+    await api('activar', {});
+    estado.tarea = true;
+    const li = [...$('checks').children]; li.forEach((x, i) => setTimeout(() => x.classList.add('hecho'), 300 * (i + 1)));
+    setTimeout(() => ir(4), 1100);
+  } catch (e) { $('actMalTxt').textContent = e.message; ver($('actMal'), true); b.textContent = 'Activar'; } finally { b.disabled = false; }
+};
+
+// Panel
+async function panel() {
+  try { estado = await api('estado'); } catch { /* sigue con lo que hay */ }
+  $('panCliente').textContent = estado.cliente || 'Toma de contadores';
+  $('ladoCliente').textContent = estado.cliente || ''; $('ladoAgente').textContent = estado.agente || '';
+  $('panEstado').className = `estado ${estado.tarea ? 'si' : 'no'}`; $('panEstado').textContent = estado.tarea ? 'Funcionando' : 'Falta activar';
+  ver($('panFalta'), !estado.tarea && estado.windows);
+  const r = estado.resumen;
+  $('kEnc').textContent = r && r.esperados ? `${r.encontradas} de ${r.esperados} encontradas` : r ? `${r.encontradas + r.otras} en la red` : '…';
+  $('kChe').textContent = cuando(estado.ultimo_monitoreo);
+  $('kPro').textContent = estado.proxima_toma === 'hoy' ? 'En curso' : estado.proxima_toma;
+  ver($('panPend'), estado.pendientes > 0); $('panPend').textContent = estado.pendientes ? `Hay ${estado.pendientes} ${estado.pendientes === 1 ? 'toma guardada' : 'tomas guardadas'} sin enviar: se mandan solas cuando vuelva la conexión.` : '';
+  dibujarIps(estado.ips || []);
+  const b = await buscar($('lista2'), $('panRes'), false);
+  if (b && b.esperados) $('kEnc').textContent = `${(b.impresoras || []).filter((x) => x.de_justprint).length} de ${b.esperados} encontradas`;
+}
+$('panRevisar').onclick = () => buscar($('lista2'), $('panRes'), false);
+function dibujarIps(ips) {
+  $('tIps').innerHTML = ips.length ? ips.map((ip) => `<span>${esc(ip)}<button type="button" data-ip="${esc(ip)}" aria-label="Quitar ${esc(ip)}">×</button></span>`).join('') : '<small class="ayuda">Ninguna.</small>';
+}
+$('tIps').onclick = async (e) => { const b = e.target.closest('[data-ip]'); if (b) dibujarIps((await api('ip/quitar', { ip: b.dataset.ip })).ips); };
+$('tIpAgregar').onclick = async () => { try { dibujarIps((await api('ip', { ip: $('tIp').value })).ips); $('tIp').value = ''; } catch (e) { $('tIps').insertAdjacentHTML('beforeend', `<small class="ayuda">${esc(e.message)}</small>`); } };
+
+async function accion(boton, salida, fn, ocupado) {
+  const t = boton.textContent; boton.disabled = true; boton.textContent = ocupado; salida.textContent = '';
+  try { salida.textContent = await fn(); } catch (e) { salida.textContent = e.message; } finally { boton.disabled = false; boton.textContent = t; }
+}
+const ESTADOS = { aprobada: 'cargada', a_revisar: 'quedó a revisar en el sistema', rechazada: 'rechazada', no_registrado: 'no es de JustPrint', prueba: 'prueba' };
+$('tTomar').onclick = async () => {
+  if (!(await preguntar('¿Tomar los contadores ahora?', `Se carga como lectura real del período para ${estado.cliente || 'este cliente'}, igual que la toma de fin de mes.`, 'Tomar ahora'))) return;
+  accion($('tTomar'), $('tTomarRes'), async () => {
+    const r = await api('tomar', {});
+    const jp = r.resultados.filter((x) => x.estado !== 'no_registrado');
+    return [`${r.encontradas} impresoras leídas.`, ...jp.map((x) => `${x.serie || x.ip}: ${ESTADOS[x.estado] || x.estado}${x.motivo ? ` (${x.motivo.replace(/_/g, ' ')})` : ''}`), ...(r.faltan.length ? [`No respondieron: ${r.faltan.map((f) => f.serie).join(', ')}`] : [])].join('\n');
+  }, 'Tomando…');
+};
+$('tMon').onclick = () => accion($('tMon'), $('tMonRes'), async () => `Listo: ${(await api('monitorear', {})).leidas} impresoras leídas. Mirá el panel Monitoreo del sistema.`, 'Mandando…');
+$('tDiag').onclick = () => accion($('tDiag'), $('tDiagRes'), async () => {
+  const r = await api('diagnostico', { ip: $('tDiagIp').value });
+  if (!r.responde) return 'No respondió como impresora. Revisá la IP y que tenga SNMP activado.';
+  const ins = r.insumos.filter((i) => i.nivel != null).map((i) => `${i.nombre}: ${i.nivel}%`);
+  return [[r.marca, r.modelo].filter(Boolean).join(' ') || 'Impresora', r.serie ? `Serie ${r.serie}` : 'Sin número de serie', `Negro ${r.negro ?? '?'} · Color ${r.color ?? '?'} · Total ${r.total ?? '?'}`, ...ins, ...(r.errores.length ? [`Errores: ${r.errores.map((e) => ERRORES[e] || e).join(', ')}`] : []), ...(r.mensaje ? [`Pantalla: ${r.mensaje}`] : [])].join('\n');
+}, 'Leyendo…');
+$('tConsola').onclick = () => api('consola', {}).catch((e) => preguntar('No se pudo', e.message, 'Entendido'));
+$('tCarpeta').onclick = () => api('carpeta', {}).catch(() => {});
+$('tDesactivar').onclick = async () => {
+  if (!(await preguntar('¿Desactivar la toma automática?', 'Esta PC deja de mandar los contadores a fin de mes y el estado diario. Windows va a pedir permiso.', 'Desactivar'))) return;
+  try { await api('desactivar', {}); } catch (e) { await preguntar('No se pudo desactivar', e.message, 'Entendido'); }
+  panel();
+};
+
+document.querySelectorAll('.cerrar').forEach((b) => { b.onclick = async () => { await api('cerrar', {}).catch(() => {}); window.close(); document.body.innerHTML = '<p style="padding:40px;font-size:18px">Ya podés cerrar esta ventana.</p>'; }; });
+
+(async () => {
+  try { estado = await api('estado'); } catch { estado = {}; }
+  ir(estado.configurado && estado.tarea ? 5 : 0);
+  if (!estado.windows) $('listoTxt').textContent = 'Listo. En Windows la toma automática queda activada; en este equipo, programala con cron.';
+  else if (estado.proxima_toma) $('listoTxt').textContent = `Podés cerrar esta ventana. El programa sigue trabajando solo. ${estado.proxima_toma === 'hoy' ? 'La toma de contadores empieza hoy.' : `La primera toma de contadores va a ser el ${estado.proxima_toma}.`}`;
+})();
+}
+</script>
+</body>
+</html>
