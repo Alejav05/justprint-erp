@@ -85,8 +85,9 @@ label{display:block;font-weight:700;color:var(--titulo);margin:0 0 8px}
 .checks li{display:flex;gap:12px;align-items:flex-start;background:var(--suave);border-radius:12px;padding:14px 16px}
 .checks li b{color:var(--titulo);display:block}
 .checks li span{font-size:14px;color:var(--gris)}
-.checks .dot{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--cian);margin-top:2px}
-.checks .hecho .dot{background:#2FB37A;border-color:#2FB37A}
+.checks .dot{width:34px;height:34px;flex:none;border-radius:10px;background:#E1F5F8;display:grid;place-items:center}
+.checks .dot svg{width:20px;height:20px;stroke:var(--cos);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.checks .hecho .dot{background:#2FB37A}.checks .hecho .dot svg{stroke:#fff}
 .nota{font-size:14px;color:var(--gris);margin:12px 0 0}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
 .kpis div{background:var(--suave);border-radius:12px;padding:16px}
@@ -175,10 +176,10 @@ summary{cursor:pointer;font-weight:700;color:var(--cos);min-height:36px;display:
 
   <section class="paso" data-p="3">
    <h1>Dejarlo andando solo</h1>
-   <p class="lead" id="actLead">Un clic y listo. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.</p>
+   <p class="lead" id="actLead">Al tocar <b>Activar</b> queda haciendo las dos cosas. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.</p>
    <ul class="checks" id="checks">
-    <li><span class="dot"></span><div><b>Todos los días</b><span>Revisa toner, errores y que las impresoras estén prendidas.</span></div></li>
-    <li><span class="dot"></span><div><b>Los últimos días del mes</b><span>Toma los contadores para la factura. Si la PC está apagada, reintenta hasta el día 10.</span></div></li>
+    <li><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><div><b>Todos los días</b><span>Revisa toner, errores y que las impresoras estén prendidas.</span></div></li>
+    <li><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M6 17H4v-7h16v7h-2M7 14h10v6H7z"/></svg></span><div><b>Los últimos días del mes</b><span>Toma los contadores para la factura. Si la PC está apagada, reintenta hasta el día 10.</span></div></li>
    </ul>
    <p class="nota">Funciona con la PC prendida, aunque nadie haya iniciado sesión. Corre en segundo plano, sin abrir ventanas.</p>
    <div class="caja mal oculto" id="actMal"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6v8M12 18v.5"/></svg></span><div><b>No se pudo activar</b><p id="actMalTxt"></p></div></div>
@@ -373,7 +374,7 @@ function prepararActivar() {
   const li = [...$('checks').children];
   li.forEach((x) => x.classList.toggle('hecho', Boolean(estado.tarea)));
   $('activar').textContent = estado.tarea ? 'Siguiente' : 'Activar';
-  $('actLead').innerHTML = estado.tarea ? 'Ya estaba activado en esta PC. No hace falta hacer nada más.' : 'Un clic y listo. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.';
+  $('actLead').innerHTML = estado.tarea ? 'Ya estaba activado en esta PC. No hace falta hacer nada más.' : 'Al tocar <b>Activar</b> queda haciendo las dos cosas. Windows te va a preguntar si permitís cambios: tocá <b>Sí</b>.';
 }
 $('activar').onclick = async () => {
   if (estado.tarea) return ir(4);

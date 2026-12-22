@@ -128,7 +128,7 @@ async function main() {
     }
     case 'monitorear': { await monitorear(cfg, { forzar: true }); console.log('Estado enviado al ERP (Monitoreo).'); return; }
     case 'diagnostico': return diagnostico(resto[0], cfg);
-    case 'instalar': instalarTarea(); console.log(`Tarea "${NOMBRE_TAREA}" creada: corre a diario y toma solo a fin de mes.`); return;
+    case 'instalar': instalarTarea(); log(`Tarea "${NOMBRE_TAREA}" creada: corre a diario y toma solo a fin de mes.`); return;
     case 'desinstalar': desinstalarTarea(); console.log('Tarea borrada.'); return;
     case 'permisos': abrirPermisosCarpeta(); return;
     case 'estado': console.log({ ...cfg, token: cfg.token ? `…${cfg.token.slice(-6)}` : '(sin token)' }, `\nPendientes de envío: ${leerPendientes().length}`); return;

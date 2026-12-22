@@ -241,7 +241,7 @@ export async function asistenteYaAbierto(sistema = escritorio) {
   try {
     const { url } = JSON.parse(fs.readFileSync(ARCHIVO_VENTANA(), 'utf8'));
     const r = await fetch(`${url}api/estado`, { signal: AbortSignal.timeout(1500) });
-    if (!r.ok) return false;
+    if (!r.ok || (await r.json()).version !== VERSION) return false; // si quedó abierta una versión vieja, se abre la nueva
     sistema.abrirVentana(url); return true;
   } catch { return false; }
 }

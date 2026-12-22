@@ -4,14 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CARPETA } from './config.js';
-import { invocacionPropia as comandoCon, NOMBRE_TAREA } from './tarea.js';
+import { invocacionPropia as comandoCon, marcaTareaInstalada, NOMBRE_TAREA } from './tarea.js';
 
 const esWindows = process.platform === 'win32';
 
 /** ¿Está creada la tarea programada? */
 export function tareaInstalada() {
   if (!esWindows) return false;
-  try { execFileSync('schtasks', ['/Query', '/TN', NOMBRE_TAREA], { stdio: 'ignore', windowsHide: true }); return true; } catch { return false; }
+  // Sin permisos de administrador, schtasks no muestra una tarea que corre como SYSTEM: se mira también la marca.
+  try { execFileSync('schtasks', ['/Query', '/TN', NOMBRE_TAREA], { stdio: 'ignore', windowsHide: true }); return true; } catch { return marcaTareaInstalada(); }
 }
 
 /** ¿Corre con permisos de administrador? */
@@ -30,12 +31,13 @@ export function ejecutarElevado(...args) {
   if (!esWindows) return Promise.reject(new Error('Solo en Windows.'));
   const { ejecutable, args: a } = comandoCon(...args);
   const lista = a.map((x) => comillas(/\s/.test(x) ? `"${x}"` : x)).join(',');
-  const ps = `$ErrorActionPreference='Stop'; $p = Start-Process -FilePath ${comillas(ejecutable)} -ArgumentList ${lista} -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`;
+  // Con -Verb RunAs, ExitCode llega vacío salvo que se tome el Handle antes de esperar.
+  const ps = `$ErrorActionPreference='Stop'; $p = Start-Process -FilePath ${comillas(ejecutable)} -ArgumentList ${lista} -Verb RunAs -WindowStyle Hidden -PassThru; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode`;
   return new Promise((resolve, reject) => {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true }, (err, _out, errOut) => {
       if (!err) return resolve();
       if (/cancel|canceled|cancelad|1223/i.test(`${errOut} ${err.message}`)) return reject(new Error('No se dio el permiso de Windows. Volvé a tocar el botón y elegí "Sí" en el cartel.'));
-      reject(new Error(`Windows no dejó terminar (${String(errOut || err.message).trim().split('\n')[0].slice(0, 160)}).`));
+      reject(new Error(`No se pudo terminar con permiso de administrador${err.code ? ` (código ${err.code})` : ''}. El detalle quedó en agente.log; avisá a JustPrint.`));
     });
   });
 }

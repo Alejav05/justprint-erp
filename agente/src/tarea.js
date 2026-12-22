@@ -53,9 +53,21 @@ export function instalarTarea() {
   const { ejecutable, argumentos } = comandoPropio();
   const f = path.join(os.tmpdir(), 'jp-contadores-tarea.xml');
   fs.writeFileSync(f, `﻿${xmlTarea(ejecutable, argumentos)}`, 'utf16le');
-  execFileSync('schtasks', ['/Create', '/TN', NOMBRE_TAREA, '/XML', f, '/F'], { stdio: 'inherit' });
-  fs.rmSync(f, { force: true });
+  try { schtasks(['/Create', '/TN', NOMBRE_TAREA, '/XML', f, '/F']); } finally { fs.rmSync(f, { force: true }); }
   try { abrirPermisosCarpeta(); } catch { /* no es grave: el asistente lo vuelve a pedir si hace falta */ }
+  // Marca en disco: sin permisos de administrador, Windows no deja ver una tarea que corre como SYSTEM.
+  try { fs.writeFileSync(MARCA_TAREA(), JSON.stringify({ instalada: new Date().toISOString(), ejecutable })); } catch { /* sin permisos */ }
+}
+
+const MARCA_TAREA = () => path.join(CARPETA, 'tarea.json');
+/** ¿La tarea quedó instalada? Según la marca que deja `instalarTarea` (sirve sin permisos de administrador). */
+export const marcaTareaInstalada = () => fs.existsSync(MARCA_TAREA());
+
+/** Corre schtasks sin ventana y, si falla, devuelve lo que dijo Windows. */
+function schtasks(args) {
+  try { return execFileSync('schtasks', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).toString(); } catch (e) {
+    throw new Error(`schtasks: ${String(e.stderr || e.stdout || e.message).trim().split(/\r?\n/)[0]}`);
+  }
 }
 
 /**
@@ -70,5 +82,5 @@ export function abrirPermisosCarpeta() {
 
 export function desinstalarTarea() {
   if (process.platform !== 'win32') throw new Error('Solo en Windows.');
-  execFileSync('schtasks', ['/Delete', '/TN', NOMBRE_TAREA, '/F'], { stdio: 'inherit' });
+  try { schtasks(['/Delete', '/TN', NOMBRE_TAREA, '/F']); } finally { fs.rmSync(MARCA_TAREA(), { force: true }); }
 }
