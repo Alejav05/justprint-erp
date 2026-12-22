@@ -561,7 +561,7 @@ async function panel() {
   dibujarIps(estado.ips || []);
   if (!estado.configurado) { $('panRes').innerHTML = caja('av', 'Falta conectar con JustPrint', 'Tocá "Cambiar código" en las opciones para el técnico.'); return; }
   if (!resumen) $('panRes').innerHTML = '<div class="cargando"><span class="girar"></span>Cargando tus impresoras…</div>';
-  try { dibujarPanel(await cargarResumen()); } catch (e) { $('panRes').innerHTML = caja('mal', 'No pudimos traer los datos de JustPrint', e.message); ver($('panDatos'), false); }
+  try { dibujarPanel(await cargarResumen()); } catch (e) { $('panRes').innerHTML = caja('mal', 'No pudimos traer los datos de JustPrint', e.message); ver($('panDatos'), false); $('kMes').textContent = $('kProm').textContent = '—'; }
 }
 function dibujarPanel(r) {
   if (!estado.cliente && r.cliente) $('panCliente').textContent = r.cliente;

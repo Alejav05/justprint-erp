@@ -163,7 +163,10 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
       const datos = await erp(leerConfig()).resumen();
       resumen = { en: Date.now(), datos };
       return datos;
-    } catch (e) { throw Object.assign(new Error(mensajeAmable(e)), { codigo: e.estado === 401 ? 400 : 502 }); }
+    } catch (e) {
+      const m = e.estado === 404 ? 'El sistema de JustPrint todavía no tiene esta pantalla actualizada. Probá de nuevo más tarde.' : mensajeAmable(e);
+      throw Object.assign(new Error(m), { codigo: e.estado === 401 ? 400 : 502 });
+    }
   }
   let revisando = null;
   function revisar() {
