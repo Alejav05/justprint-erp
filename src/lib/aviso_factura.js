@@ -86,3 +86,6 @@ export async function avisarFactura(db, { factura, pdf, nombrePdf, usuarioId, ex
   await db('factura_avisos').insert({ factura_id: factura.id, destinatarios: JSON.stringify(dest.map((d) => d.email)), estado, detalle, enviado_por: usuarioId ?? null });
   return { estado, destinatarios: dest.map((d) => d.email) };
 }
+
+/** ¿Corresponde avisarle al cliente de esta factura? Las cuentas internas sin PDF no tienen nada que enviar. */
+export const aplicaEnvio = (f, tienePdf) => f.estado !== 'borrador' && f.estado !== 'anulada' && (Boolean(f.entidad_facturante_id) || tienePdf);

@@ -13,11 +13,9 @@ export function accionesDeEquipo(e, { puede }) {
 }
 
 export function crearFichaEquipo(U) {
-  const { h, vaciar, api, fecha, chip, puede, encabezado, chipEquipo, chipTicket, dato, msgError, navegar, cajon, aviso, kpiTarjeta, graficos: { niveles, leyenda }, paginasPorMes, historia, cambio, tarjetaCosto, corregirLectura, etiquetaSoporte, imprimirEtiquetas } = U;
+  const { h, vaciar, api, fecha, chip, puede, encabezado, chipEquipo, chipTicket, dato, msgError, navegar, cajon, aviso, campo, elegir, formulario, kpiTarjeta, graficos: { niveles, leyenda }, paginasPorMes, historia, cambio, tarjetaCosto, corregirLectura, etiquetaSoporte, imprimirEtiquetas } = U;
   const num = (n) => Number(n ?? 0).toLocaleString('es-AR');
   const contador = (l, color) => `${num(l.contador_negro)}${color ? ` / ${num(l.contador_color)}` : ''}`;
-  const campo = (rotulo, el, ayuda) => h('div', { class: 'campo' }, h('label', null, rotulo, el), ayuda && h('div', { class: 'apoyo' }, ayuda));
-  const elegir = (opciones, o = {}) => h('select', o, opciones.map(([v, t]) => h('option', { value: v }, t)));
 
   /** Los contadores que pide cada acción, con el último a la vista. El de color solo en equipos color. */
   function contadores(color, ultima, rotulos = ['Contador negro', 'Contador color', 'Contador']) {
@@ -25,16 +23,6 @@ export function crearFichaEquipo(U) {
     const n = entrada(); const c = color ? entrada() : null;
     return { nodo: h('div', null, h('div', { class: 'dos-col' }, campo(color ? rotulos[0] : rotulos[2], n), c && campo(rotulos[1], c)), ultima && h('p', { class: 'apoyo', style: 'margin:0 0 12px' }, `Última lectura: ${contador(ultima, color)} · ${fecha(ultima.fecha)}`)),
       valor: (pre = '') => ({ [`${pre}contador_negro`]: Number(n.value), ...(c ? { [`${pre}contador_color`]: Number(c.value) } : {}) }) };
-  }
-
-  function formulario(titulo, { campos, boton, clase = 'btn-principal', enviar, listo }) {
-    cajon(titulo, (cerrar) => {
-      const error = h('div', { class: 'error oculto', role: 'alert' }); const b = h('button', { class: `btn ${clase}`, type: 'submit' }, boton);
-      return h('form', { class: 'formulario', onsubmit: async (ev) => {
-        ev.preventDefault(); error.classList.add('oculto'); b.disabled = true;
-        try { await enviar(); cerrar(); aviso(listo); navegar(); } catch (e) { if (e.message === 'sesion') return; error.textContent = msgError(e); error.classList.remove('oculto'); b.disabled = false; }
-      } }, error, campos, b);
-    });
   }
 
   function acciones(e) {
