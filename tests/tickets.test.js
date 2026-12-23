@@ -240,3 +240,12 @@ test('el SLA corre solo en soporte técnico: instalación, retiro e insumos no s
   const venc = (await s.llamar('GET', '/api/tickets?vencidos=true&limite=100')).json().items;
   assert.ok(!venc.some((t) => t.id === ins));
 });
+
+test('la vista de resueltos y cerrados se filtra en el servidor: total y páginas coinciden', async () => {
+  const s = await entrar(ctx.app, 'sofia@demo.local');
+  const esperado = (await ctx.db('tickets').whereIn('estado', ['resuelto', 'cerrado']).whereNull('deleted_at')).length;
+  const r = (await s.llamar('GET', '/api/tickets?estado=terminados&limite=1')).json();
+  assert.ok(esperado > 1);
+  assert.equal(r.total, esperado);
+  assert.ok(['resuelto', 'cerrado'].includes(r.items[0].estado));
+});

@@ -303,8 +303,8 @@ export function crearCobranzas(U) {
       [...vistas.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === vista)));
       titulo.textContent = vista === 'recupero' ? 'Recupero de inversión' : 'Resultado con el equipo amortizado';
       vaciar(lienzo).append(svgNegocio(n, modo, mostrar)); mostrar(null);
-      vaciar(ley).append(h('span', null, h('i', { style: 'background:#0D1B2A' }), 'Ingresos'), h('span', null, h('i', { style: 'background:#E08A2E' }), vista === 'recupero' ? 'Costos con el equipo completo' : 'Costos con el equipo amortizado'),
-        ...(n.punto_equilibrio && modo === 'acum' ? [h('span', { class: 'ley-eq' }, h('i', { style: 'background:#2FB37A;border-radius:50%' }), vista === 'recupero' ? 'Recuperaste lo invertido' : 'Punto de equilibrio')] : []));
+      vaciar(ley).append(h('span', null, h('i', { style: 'background:var(--serie-1)' }), 'Ingresos'), h('span', null, h('i', { style: 'background:var(--serie-3)' }), vista === 'recupero' ? 'Costos con el equipo completo' : 'Costos con el equipo amortizado'),
+        ...(n.punto_equilibrio && modo === 'acum' ? [h('span', { class: 'ley-eq' }, h('i', { style: 'background:var(--v);border-radius:50%' }), vista === 'recupero' ? 'Recuperaste lo invertido' : 'Punto de equilibrio')] : []));
       conclusion.textContent = mensaje();
     }
     [['recupero', 'Recupero'], ['resultado', 'Resultado']].forEach(([v, t]) => vistas.append(h('button', { type: 'button', 'data-v': v, onclick: () => { vista = v; pintar(); } }, t)));
@@ -326,15 +326,15 @@ export function crearCobranzas(U) {
     const cantidad = serie.length; const ancho = pw / cantidad;
     const x = acum ? (k) => m.i + (cantidad === 1 ? pw / 2 : (k * pw) / (cantidad - 1)) : (k) => m.i + k * ancho + ancho / 2;
     const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': acum ? 'Evolución acumulada de ingresos y egresos del cliente desde el primer mes' : 'Ingresos y egresos del cliente por mes', style: 'touch-action:pan-y' });
-    for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: '#E6EDF1' }), h('text', { x: m.i - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11.5, fill: '#6B7C88' }, compacto(v))); }
+    for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: 'var(--linea)' }), h('text', { x: m.i - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11.5, fill: 'var(--gris)' }, compacto(v))); }
     // Etiquetas de meses: con muchos meses se espacian, y se agrega el año.
     const maxEtiquetas = movil ? 5 : 10; const cada = Math.max(1, Math.ceil(cantidad / maxEtiquetas)); const conAnio = acum && cantidad > 12;
     const etiqueta = (s) => (conAnio ? `${mesCorto(s.mes)} ${s.mes.slice(2, 4)}` : mesCorto(s.mes));
-    serie.forEach((s, k) => { if (k % cada === 0 || (k === cantidad - 1 && (cantidad - 1) % cada >= cada / 2)) svg.append(h('text', { x: x(k), y: H - 10, 'text-anchor': acum && k === 0 && cantidad > 1 ? 'start' : 'middle', 'font-size': movil ? 12 : 11.5, fill: '#5B6B76' }, etiqueta(s))); });
+    serie.forEach((s, k) => { if (k % cada === 0 || (k === cantidad - 1 && (cantidad - 1) % cada >= cada / 2)) svg.append(h('text', { x: x(k), y: H - 10, 'text-anchor': acum && k === 0 && cantidad > 1 ? 'start' : 'middle', 'font-size': movil ? 12 : 11.5, fill: 'var(--gris)' }, etiqueta(s))); });
 
     if (!acum) {
       const bw = Math.min(16, ancho / 3);
-      serie.forEach((s, k) => [[s.ingresos, '#0D1B2A', 'Ingresos'], [s.egresos, '#E08A2E', 'Egresos']].forEach(([v, c, nom], j) => {
+      serie.forEach((s, k) => [[s.ingresos, 'var(--serie-1)', 'Ingresos'], [s.egresos, 'var(--serie-3)', 'Egresos']].forEach(([v, c, nom], j) => {
         svg.append(h('rect', { x: x(k) - bw - 1 + j * (bw + 2), y: y(v), width: bw, height: Math.max(0, ph * (v / tope)), rx: 3, fill: c }, h('title', null, `${nombreMes(s.mes)} · ${nom}: ${usd(v)}`)));
       }));
       return svg;
@@ -353,11 +353,11 @@ export function crearCobranzas(U) {
       }
     }
     const linea = (campo, color) => svg.append(h('path', { d: serie.map((s, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(s[campo]).toFixed(1)}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-    linea('acum_egresos', '#E08A2E'); linea('acum_ingresos', '#0D1B2A');
+    linea('acum_egresos', 'var(--serie-3)'); linea('acum_ingresos', 'var(--serie-1)');
     // Valor final de cada curva, rotulado sobre la propia línea.
     const ult = serie.at(-1); const arriba = ult.acum_ingresos >= ult.acum_egresos;
-    [['acum_ingresos', '#0D1B2A', 'Ingresos', arriba], ['acum_egresos', '#E08A2E', 'Egresos', !arriba]].forEach(([c, col, nom, sobre]) => {
-      svg.append(h('circle', { cx: x(cantidad - 1), cy: y(ult[c]), r: 4, fill: col, stroke: '#fff', 'stroke-width': 2 }),
+    [['acum_ingresos', 'var(--serie-1)', 'Ingresos', arriba], ['acum_egresos', 'var(--serie-3)', 'Egresos', !arriba]].forEach(([c, col, nom, sobre]) => {
+      svg.append(h('circle', { cx: x(cantidad - 1), cy: y(ult[c]), r: 4, fill: col, stroke: 'var(--panel)', 'stroke-width': 2 }),
         h('text', { x: x(cantidad - 1), y: y(ult[c]) + (sobre ? -10 : 18), 'text-anchor': 'end', 'font-size': 12, 'font-weight': 700, fill: col }, `${nom} ${compacto(ult[c])}`));
     });
     // Punto de equilibrio: donde la curva de ingresos pasa a la de egresos.
@@ -366,12 +366,12 @@ export function crearCobranzas(U) {
       const b = serie[eq]; const a = serie[eq - 1]; let px = x(eq); let py = y(b.acum_ingresos);
       if (a && a.acum_ingresos < a.acum_egresos) { const d0 = a.acum_ingresos - a.acum_egresos; const d1 = b.acum_ingresos - b.acum_egresos; const t = d0 / (d0 - d1); px = x(eq - 1) + t * (x(eq) - x(eq - 1)); py = y(a.acum_ingresos + t * (b.acum_ingresos - a.acum_ingresos)); }
       const ancla = px < 100 ? 'start' : px > W - 130 ? 'end' : 'middle';
-      svg.append(h('line', { x1: px, x2: px, y1: m.s - 6, y2: y(0), stroke: '#2FB37A', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }),
-        h('circle', { cx: px, cy: py, r: 7, fill: '#2FB37A', stroke: '#fff', 'stroke-width': 3 }),
-        h('text', { x: px, y: 12, 'text-anchor': ancla, 'font-size': 12.5, 'font-weight': 700, fill: '#0F6B49' }, `Equilibrio · ${mesCorto(b.mes)} ${b.mes.slice(0, 4)}`));
+      svg.append(h('line', { x1: px, x2: px, y1: m.s - 6, y2: y(0), stroke: 'var(--v)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }),
+        h('circle', { cx: px, cy: py, r: 7, fill: 'var(--v)', stroke: 'var(--panel)', 'stroke-width': 3 }),
+        h('text', { x: px, y: 12, 'text-anchor': ancla, 'font-size': 12.5, 'font-weight': 700, fill: 'var(--ok)' }, `Equilibrio · ${mesCorto(b.mes)} ${b.mes.slice(0, 4)}`));
     }
     // Lectura al tocar o pasar el cursor: guía vertical y detalle del mes.
-    const guia = h('g', { style: 'pointer-events:none', visibility: 'hidden' }, h('line', { y1: m.s - 6, y2: y(0), stroke: '#5B6B76', 'stroke-width': 1 }), h('circle', { r: 4.5, fill: '#0D1B2A', stroke: '#fff', 'stroke-width': 2 }), h('circle', { r: 4.5, fill: '#E08A2E', stroke: '#fff', 'stroke-width': 2 }));
+    const guia = h('g', { style: 'pointer-events:none', visibility: 'hidden' }, h('line', { y1: m.s - 6, y2: y(0), stroke: 'var(--gris)', 'stroke-width': 1 }), h('circle', { r: 4.5, fill: 'var(--serie-1)', stroke: 'var(--panel)', 'stroke-width': 2 }), h('circle', { r: 4.5, fill: 'var(--serie-3)', stroke: 'var(--panel)', 'stroke-width': 2 }));
     svg.append(guia);
     const mover = (ev) => {
       const r = svg.getBoundingClientRect(); const px = ((ev.clientX - r.left) * W) / r.width;

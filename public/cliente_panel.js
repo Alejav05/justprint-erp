@@ -1,6 +1,6 @@
 // Tablero de la ficha de un cliente: números clave, gráficos y lo último que pasó con la cuenta. Más la descarga a Excel.
 export function crearPanelCliente(U) {
-  const { h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion, mesCorto, cajon, chipTicket } = U;
+  const { h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion, columna, mesCorto, cajon, chipTicket } = U;
   const num = (n) => Number(n ?? 0).toLocaleString('es-AR');
   const TIPO = { llamada: 'Llamada', visita: 'Visita', mail: 'Mail', whatsapp: 'WhatsApp', reunion: 'Reunión', nota: 'Nota' };
 
@@ -12,11 +12,12 @@ export function crearPanelCliente(U) {
     const crudo = max / 4; const pot = 10 ** Math.floor(Math.log10(crudo)); let paso = [1, 2, 2.5, 5, 10].map((f) => f * pot).find((v) => v >= crudo); if (entero) paso = Math.max(1, Math.ceil(paso)); const tope = paso * 4;
     const ancho = (W - m.i - m.d) / datos.length; const y = (v) => m.s + (H - m.s - m.b) * (1 - v / tope);
     const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': etiqueta });
-    for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: '#E6EEF1' }), h('text', { x: m.i - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#7C8B96' }, v >= 1000 ? `${String(v / 1000).replace('.', ',')}k` : v)); }
+    for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: 'var(--linea)' }), h('text', { x: m.i - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--gris)' }, v >= 1000 ? `${String(v / 1000).replace('.', ',')}k` : v)); }
     datos.forEach((s, i) => {
       const cx = m.i + i * ancho + ancho / 2; const bw = Math.min(16, ancho / (series.length + 1)); const total = series.length * bw + (series.length - 1) * 2;
-      series.forEach((k, j) => { const v = s[k.clave] ?? 0; svg.append(h('rect', { x: cx - total / 2 + j * (bw + 2), y: y(v), width: bw, height: Math.max(0, (H - m.s - m.b) * (v / tope)), rx: 3, fill: k.color }, h('title', null, `${mesCorto(s.periodo)} ${s.periodo.slice(0, 4)} · ${k.nombre}: ${num(v)}`))); });
-      svg.append(h('text', { x: cx, y: H - 8, 'text-anchor': 'middle', 'font-size': movil ? 12.5 : 11.5, fill: '#5B6B76' }, mesCorto(s.periodo)));
+      svg.append(columna({ zona: { x: m.i + i * ancho, y: m.s, width: ancho, height: H - m.s - m.b }, orden: i, titulo: `${mesCorto(s.periodo)} ${s.periodo.slice(0, 4)}`, filas: series.map((k) => [k.nombre, num(s[k.clave] ?? 0), k.color]),
+        barras: series.map((k, j) => { const v = s[k.clave] ?? 0; return h('rect', { x: cx - total / 2 + j * (bw + 2), y: y(v), width: bw, height: Math.max(0, (H - m.s - m.b) * (v / tope)), rx: 3, fill: k.color }); }) }));
+      svg.append(h('text', { x: cx, y: H - 8, 'text-anchor': 'middle', 'font-size': movil ? 12.5 : 11.5, fill: 'var(--gris)' }, mesCorto(s.periodo)));
     });
     return svg;
   }
@@ -36,14 +37,14 @@ export function crearPanelCliente(U) {
     if (p.equipos) kpis.push(kpiTarjeta('Equipos instalados', String(p.equipos.length)));
 
     if (p.facturacion && p.facturacion.serie.some((s) => s.facturado || s.cobrado)) {
-      bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Facturado y cobrado · USD neto'), graficoFacturacion(p.facturacion.serie.map((s) => ({ ...s, sin_comprobante: 0 }))), leyenda([['#0D1B2A', 'Facturado'], ['#00BCD4', 'Cobrado']])));
+      bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Facturado y cobrado · USD neto'), graficoFacturacion(p.facturacion.serie.map((s) => ({ ...s, sin_comprobante: 0 }))), leyenda([['var(--serie-1)', 'Facturado'], ['var(--serie-2)', 'Cobrado']])));
     }
     if (p.consumo && !p.consumo.sin_datos) {
-      const series = [{ clave: 'negro', color: '#0D1B2A', nombre: 'Negro' }, ...(p.consumo.color ? [{ clave: 'color', color: '#E08A2E', nombre: 'Color' }] : [])];
+      const series = [{ clave: 'negro', color: 'var(--serie-1)', nombre: 'Negro' }, ...(p.consumo.color ? [{ clave: 'color', color: 'var(--serie-3)', nombre: 'Color' }] : [])];
       bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Páginas impresas por mes'), barras(p.consumo.serie, series, { etiqueta: 'Páginas impresas por mes' }), leyenda(series.map((k) => [k.color, k.nombre]))));
     }
     if (p.tickets && p.tickets.total_12m > 0) {
-      bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Tickets por mes'), barras(p.tickets.serie.map((s) => ({ ...s, n: s.tickets })), [{ clave: 'n', color: '#00BCD4', nombre: 'Tickets' }], { etiqueta: 'Tickets abiertos por mes', entero: true }),
+      bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Tickets por mes'), barras(p.tickets.serie.map((s) => ({ ...s, n: s.tickets })), [{ clave: 'n', color: 'var(--serie-2)', nombre: 'Tickets' }], { etiqueta: 'Tickets abiertos por mes', entero: true }),
         p.tickets.horas_medias != null && h('p', { class: 'apoyo', style: 'margin:8px 0 0' }, `Resolución media: ${num(p.tickets.horas_medias)} h hábiles`)));
     }
     const listas = [];

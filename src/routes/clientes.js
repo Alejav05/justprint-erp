@@ -60,7 +60,10 @@ export default async function rutasClientes(app, { db }) {
     if (f.estado) base.where('clientes.estado', f.estado);
     if (f.responsable) base.where('ca.usuario_id', f.responsable);
     if (f.rubro_id) base.where((q) => q.where('clientes.rubro_id', f.rubro_id).orWhere('clientes.subrubro_id', f.rubro_id));
-    if (f.q) base.where((q) => q.where('clientes.razon_social', 'like', `%${f.q}%`).orWhere('clientes.nombre_comercial', 'like', `%${f.q}%`));
+    if (f.q) base.where((q) => { // el CUIT se encuentra con guiones o sin ellos
+      q.where('clientes.razon_social', 'like', `%${f.q}%`).orWhere('clientes.nombre_comercial', 'like', `%${f.q}%`);
+      const digitos = f.q.replace(/[\s.-]/g, ''); if (/^\d{3,}$/.test(digitos)) q.orWhereRaw("replace(clientes.cuit, '-', '') like ?", [`%${digitos}%`]);
+    });
 
     const [{ total }] = await base.clone().count({ total: 'clientes.id' });
     const filas = await base.clone()

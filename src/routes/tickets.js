@@ -32,7 +32,7 @@ const crearSchema = z.object({
 });
 
 const listaSchema = z.object({
-  estado: z.enum(['abierto', 'asignado', 'en_curso', 'esperando_cliente', 'resuelto', 'cerrado', 'activos']).optional(),
+  estado: z.enum(['abierto', 'asignado', 'en_curso', 'esperando_cliente', 'resuelto', 'cerrado', 'activos', 'terminados']).optional(),
   asignado: z.union([z.literal('yo'), z.literal('sin'), z.coerce.number().int().positive()]).optional(),
   cliente: z.coerce.number().int().positive().optional(),
   vencidos: z.coerce.boolean().optional(),
@@ -90,13 +90,13 @@ export default async function rutasTickets(app, { db }) {
     const base = db('tickets').join('clientes', 'clientes.id', 'tickets.cliente_id')
       .leftJoin('usuarios as tec', 'tec.id', 'tickets.asignado_a').whereNull('tickets.deleted_at');
     await aplicarAlcance(db, req.ctx, base);
-    if (f.estado === 'activos') base.whereIn('tickets.estado', ABIERTOS); else if (f.estado) base.where('tickets.estado', f.estado);
+    if (f.estado === 'activos') base.whereIn('tickets.estado', ABIERTOS); else if (f.estado === 'terminados') base.whereIn('tickets.estado', ['resuelto', 'cerrado']); else if (f.estado) base.where('tickets.estado', f.estado);
     if (f.asignado === 'yo') base.where('tickets.asignado_a', req.ctx.id);
     else if (f.asignado === 'sin') base.whereNull('tickets.asignado_a');
     else if (f.asignado) base.where('tickets.asignado_a', f.asignado);
     if (f.cliente) base.where('tickets.cliente_id', f.cliente);
     if (f.vencidos) base.whereIn('tickets.estado', ABIERTOS).whereNotNull('tickets.vence_sla').where('tickets.vence_sla', '<', ahoraSql());
-    if (f.q) base.where((w) => w.where('tickets.asunto', 'like', `%${f.q}%`).orWhere('tickets.numero', 'like', `%${f.q}%`).orWhere('tickets.numero_anterior', 'like', `%${f.q}%`).orWhere('clientes.razon_social', 'like', `%${f.q}%`));
+    if (f.q) base.where((w) => w.where('tickets.asunto', 'like', `%${f.q}%`).orWhere('tickets.numero', 'like', `%${f.q}%`).orWhere('tickets.numero_anterior', 'like', `%${f.q}%`).orWhere('clientes.razon_social', 'like', `%${f.q}%`).orWhere('clientes.nombre_comercial', 'like', `%${f.q}%`));
     const [{ total }] = await base.clone().count({ total: 'tickets.id' });
     const filas = await base.clone().orderByRaw("case when tickets.estado in ('resuelto','cerrado') then 1 else 0 end")
       .orderBy('tickets.abierto_en', 'desc').limit(f.limite).offset((f.pagina - 1) * f.limite)

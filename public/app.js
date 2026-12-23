@@ -12,8 +12,13 @@ import { crearEquiposNegocio } from './equipos_negocio.js';
 import { crearDocumentos } from './documentos.js';
 import { crearRemitos } from './remitos.js';
 import { crearPortalAdmin } from './portal_admin.js';
+import { crearColumnas } from './graficos.js';
+import { crearBuscador } from './buscador.js';
+import { crearDe, esFicha, menuDe, ubicar } from './menu.js';
 const raiz = document.getElementById('app');
-const estado = { me: null };
+const estado = { me: null, filtros: {} };
+/** Filtros de un listado: se conservan al entrar a una ficha y volver. */
+const recordar = (clave, inicial) => (estado.filtros[clave] ??= { ...inicial });
 
 /* ---------- utilidades ---------- */
 const TAGS_SVG = new Set(['svg', 'path', 'rect', 'g', 'text', 'line', 'title', 'circle', 'polygon']);
@@ -45,9 +50,6 @@ function cajonLateral(titulo, cuerpo) {
 
 /** Aviso breve que se va solo. */
 const toast = (t) => { document.querySelector('.aviso-flotante')?.remove(); const el = h('div', { class: 'aviso-flotante', role: 'status' }, t); document.body.append(el); setTimeout(() => el.remove(), 2600); };
-
-/** Cajón lateral para formularios y detalles. `cuerpo(cerrar)` devuelve el contenido. */
-
 
 const vaciar = (el) => { while (el.firstChild) el.firstChild.remove(); return el; };
 const usd = (n) => `USD ${Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 })}`;
@@ -97,38 +99,14 @@ const ICONOS = {
   notificaciones: 'M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0',
   alertas: 'M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
 };
+Object.assign(ICONOS, {
+  buscar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  noche: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z',
+  ventas: ICONOS.hunting, reportes: ICONOS.servicio, servicio: ICONOS.tickets,
+});
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.22.2'; // debe coincidir con src/version.js (hay una prueba que lo controla)
-const MENU = [
-  { ruta: 'inicio', texto: 'Inicio' },
-  { ruta: 'notificaciones', texto: 'Notificaciones' },
-  { grupo: 'Comercial' },
-  { ruta: 'clientes', texto: 'Clientes', permiso: 'clientes.ver' },
-  { ruta: 'hunting', texto: 'Hunting', permiso: 'leads.ver' },
-  { ruta: 'contratos', texto: 'Contratos', permiso: 'contratos.ver' },
-  { ruta: 'cotizador', texto: 'Cotizador', permiso: 'contratos.ver' },
-  { grupo: 'Servicio' },
-  { ruta: 'tickets', texto: 'Tickets', permiso: 'tickets.ver' },
-  { ruta: 'conformidades', texto: 'Conformidades', permiso: 'encuestas.ver' },
-  { ruta: 'servicio', texto: 'Tablero de servicio', permiso: 'tableros.servicio' },
-  { ruta: 'equipos', texto: 'Equipos', permiso: 'equipos.ver' },
-  { ruta: 'monitoreo', texto: 'Monitoreo', permiso: 'monitoreo.ver' },
-  { ruta: 'contadores', texto: 'Contadores', permiso: 'contadores.ver' },
-  { ruta: 'insumos', texto: 'Insumos', permiso: 'insumos.ver' },
-  { ruta: 'remitos', texto: 'Remitos', permiso: 'insumos.ver' },
-  { grupo: 'Finanzas' },
-  { ruta: 'facturacion', texto: 'Facturación', permiso: 'importes.ver' },
-  { ruta: 'cobranzas', texto: 'Cobranzas', alguno: ['cobranzas.gestionar', 'cobranzas.escaladas'] },
-  { ruta: 'ajustes-ipc', texto: 'Ajustes por IPC', permiso: 'importes.ver' },
-  { ruta: 'costos', texto: 'Costos', permiso: 'costos.ver' },
-  { ruta: 'flota', texto: 'Flota', permiso: 'costos.ver' },
-  { grupo: 'Sistema' },
-  { ruta: 'usuarios', texto: 'Usuarios', permiso: 'usuarios.administrar' },
-  { ruta: 'alertas', texto: 'Alertas', permiso: 'alertas.configurar' },
-  { ruta: 'auditoria', texto: 'Auditoría', permiso: 'auditoria.ver' },
-  { ruta: 'configuracion', texto: 'Configuración', permiso: 'sistema.configurar' },
-];
+const VERSION_CLIENTE = '2026.12.23.1'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const PRONTO = {};
 
 /* ---------- ingreso ---------- */
@@ -139,6 +117,9 @@ function logo(extra) {
   img.addEventListener('load', () => { vaciar(caja); caja.append(img); });
   return caja;
 }
+
+/** El logo de la app cambia con el estilo: oscuro en Claro, blanco en Noche. */
+const logoTema = () => h('a', { class: 'marca', href: '#/inicio' }, h('img', { class: 'de-claro', src: '/img/logo-oscuro.png', alt: 'JustPrint' }), h('img', { class: 'de-noche', src: '/img/logo-blanco.png', alt: 'JustPrint' }));
 
 function mostrarIngreso() {
   const error = h('div', { class: 'error oculto', role: 'alert' });
@@ -174,30 +155,94 @@ function mostrarIngreso() {
 
 /* ---------- estructura ---------- */
 let contenedor;
+let menuActual = [];
+const iniciales = (n) => String(n ?? '').split(/\s+/).filter((x) => /^\p{L}/u.test(x)).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+
+/** Claro y Noche. Se recuerda en este navegador; tema.js lo aplica antes de pintar la próxima vez. */
+function interruptorNoche() {
+  const esNoche = () => document.documentElement.dataset.tema === 'noche';
+  const boton = h('button', { type: 'button', class: 'noche', role: 'switch', 'aria-checked': String(esNoche()), onclick: () => {
+    const pasar = !esNoche();
+    transicion(() => { if (pasar) document.documentElement.dataset.tema = 'noche'; else delete document.documentElement.dataset.tema; boton.setAttribute('aria-checked', String(pasar)); }, 'tema');
+    try { localStorage.setItem('jp_tema', pasar ? 'noche' : 'claro'); } catch { /* sin almacenamiento: dura hasta cerrar */ }
+  } }, icono('noche'), h('span', null, 'Noche'), h('i', { 'aria-hidden': 'true' }));
+  return boton;
+}
+
+/** Botón Crear: junta en un solo lugar todo lo que esa persona puede cargar. */
+function botonCrear() {
+  const opciones = crearDe(estado.me); if (!opciones.length) return null;
+  const lista = h('div', { class: 'crear-lista oculto', id: 'crear-lista' }, opciones.map((o) => h('a', { href: `#/${o.ruta}` }, icono(o.icono), o.texto)));
+  const boton = h('button', { type: 'button', class: 'btn btn-principal', 'aria-expanded': 'false', 'aria-controls': 'crear-lista' }, h('span', { 'aria-hidden': 'true' }, '+'), h('span', { class: 'crear-texto' }, 'Crear'));
+  const caja = h('div', { class: 'crear' }, boton, lista);
+  const mostrar = (si) => { lista.classList.toggle('oculto', !si); boton.setAttribute('aria-expanded', String(si)); if (si) lista.querySelector('a').focus(); };
+  boton.addEventListener('click', () => mostrar(lista.classList.contains('oculto')));
+  caja.addEventListener('click', (ev) => { if (ev.target.closest('a')) mostrar(false); });
+  caja.addEventListener('focusout', (ev) => { if (ev.relatedTarget && !caja.contains(ev.relatedTarget)) mostrar(false); });
+  caja.addEventListener('keydown', (ev) => {
+    const items = [...lista.children]; const i = items.indexOf(document.activeElement);
+    if (ev.key === 'Escape') { mostrar(false); boton.focus(); }
+    else if (i >= 0 && ['ArrowDown', 'ArrowUp'].includes(ev.key)) { ev.preventDefault(); items[(i + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+  });
+  estado.cerrarCrear = (ev) => { if (!caja.contains(ev.target)) mostrar(false); };
+  return caja;
+}
+document.addEventListener('pointerdown', (ev) => estado.cerrarCrear?.(ev));
+
 function armarEstructura() {
   const lateral = h('aside', { class: 'lateral', id: 'lateral' });
   const velo = h('div', { class: 'velo oculto' });
   const cerrarMenu = () => { lateral.classList.remove('abierto'); velo.classList.add('oculto'); };
   velo.addEventListener('click', cerrarMenu);
-  const menu = h('nav', { class: 'menu', 'aria-label': 'Principal' });
-  let pendienteGrupo = null;
-  for (const it of MENU) {
-    if (it.grupo) { pendienteGrupo = it.grupo; continue; }
-    if (estado.me.config?.modulos_ocultos?.includes(it.ruta)) continue;
-    if (it.alguno ? !it.alguno.some(puede) : it.permiso && !puede(it.permiso)) continue;
-    if (pendienteGrupo) { menu.append(h('div', { class: 'menu-titulo' }, pendienteGrupo)); pendienteGrupo = null; }
-    menu.append(h('a', { href: `#/${it.ruta}`, class: it.pronto ? 'pronto' : '', 'data-ruta': it.ruta, onclick: cerrarMenu }, icono(it.ruta), it.texto, it.ruta === 'notificaciones' && h('span', { class: 'insignia oculto' })));
-  }
-  const versionPie = h('span', { class: 'apoyo', style: 'font-size:11px;opacity:.7' }, `Versión ${VERSION_CLIENTE}`);
+  lateral.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarMenu(); });
+  menuActual = menuDe(estado.me);
+  const menu = h('nav', { class: 'menu', 'aria-label': 'Principal' }, h('span', { class: 'menu-fondo', 'aria-hidden': 'true' }),
+    menuActual.map((g) => h('a', { href: `#/${g.pantallas[0].ruta}`, 'data-grupo': g.clave, onclick: cerrarMenu }, icono(g.clave), g.texto)));
+  const versionPie = h('span', { class: 'version' }, `Versión ${VERSION_CLIENTE}`);
   api('/api/salud').then((r) => { if (r.version && r.version !== VERSION_CLIENTE) { vaciar(versionPie).append(h('a', { href: '#', onclick: (ev) => { ev.preventDefault(); location.reload(); }, style: 'color:inherit;text-decoration:underline' }, `Hay una versión nueva (${r.version}): recargar`)); } else if (r.version) versionPie.textContent = `Versión ${r.version}`; }).catch(() => {});
-  lateral.append(logo(), menu, h('div', { class: 'lateral-pie' }, h('b', null, estado.me.nombre),
-    h('span', { class: 'apoyo' }, [...new Set(estado.me.areas.map((a) => a.area))].join(' · ') || estado.me.rol),
-    h('div', null, h('button', { type: 'button', onclick: async () => { await api('/api/auth/logout', { metodo: 'POST' }).catch(() => {}); estado.me = null; mostrarIngreso(); } }, 'Salir')), versionPie));
+  lateral.append(logoTema(), menu, h('div', { class: 'lateral-pie' }, interruptorNoche(),
+    h('div', { class: 'persona' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, iniciales(estado.me.nombre)),
+      h('div', null, h('b', null, estado.me.nombre), h('span', { class: 'apoyo' }, [...new Set(estado.me.areas.map((a) => a.area))].join(' · ') || estado.me.rol))),
+    h('div', { class: 'pie-fila' }, versionPie, h('button', { type: 'button', class: 'salir', onclick: async () => { await api('/api/auth/logout', { metodo: 'POST' }).catch(() => {}); estado.me = null; mostrarIngreso(); } }, 'Salir'))));
   contenedor = h('main', { class: 'contenido', id: 'contenido', tabindex: '-1' });
-  const barra = h('div', { class: 'barra' }, logo(), h('span', { style: 'display:flex;align-items:center' }, h('a', { href: '#/notificaciones', class: 'campana', 'aria-label': 'Notificaciones' }, icono('notificaciones'), h('span', { class: 'insignia oculto' })), h('button', { type: 'button', 'aria-label': 'Abrir menú', onclick: () => { lateral.classList.add('abierto'); velo.classList.remove('oculto'); } }, '☰')));
+  const barra = h('header', { class: 'barra' },
+    h('button', { type: 'button', class: 'abrir-menu', 'aria-label': 'Abrir menú', onclick: () => { lateral.classList.add('abierto'); velo.classList.remove('oculto'); lateral.querySelector('a').focus(); } }, h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: 'M4 7h16M4 12h16M4 17h16' }))),
+    logoTema(),
+    h('button', { type: 'button', class: 'abrir-buscador', 'aria-label': 'Buscar', onclick: () => buscador.abrir() }, icono('buscar'), h('span', null, 'Buscar cliente, serie, ticket…'), h('kbd', null, /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K')),
+    h('span', { class: 'barra-fin' }, botonCrear(), h('a', { href: '#/notificaciones', class: 'campana', 'aria-label': 'Notificaciones' }, icono('notificaciones'), h('span', { class: 'insignia oculto' }))));
   vaciar(raiz).append(h('div', { class: 'estructura' }, lateral, h('div', { class: 'principal' }, barra, contenedor)), velo);
   actualizarInsignia(); clearInterval(estado.timerInsignia); estado.timerInsignia = setInterval(actualizarInsignia, 60000);
 }
+
+/** Marca la entrada del menú y desliza el fondo hasta ahí. */
+function marcarMenu(grupo) {
+  const fondo = document.querySelector('.menu-fondo'); if (!fondo) return;
+  let activo = null;
+  document.querySelectorAll('.menu a').forEach((a) => { const si = a.dataset.grupo === grupo; a.classList.toggle('activo', si); if (si) { a.setAttribute('aria-current', 'page'); activo = a; } else a.removeAttribute('aria-current'); });
+  fondo.style.opacity = activo ? '1' : '0';
+  if (activo) { fondo.style.height = `${activo.offsetHeight}px`; fondo.style.transform = `translateY(${activo.offsetTop}px)`; }
+}
+
+/** Pestañas con las pantallas de una misma entrada del menú. */
+function pantallasDelGrupo(lugar, param) {
+  const g = lugar && menuActual.find((x) => x.clave === lugar.grupo);
+  if (!g || g.pantallas.length < 2 || esFicha(param)) return null;
+  return h('nav', { class: 'secciones', 'aria-label': g.texto }, g.pantallas.map((p) => h('a', { href: `#/${p.ruta}`, 'aria-current': p.ruta === lugar.pantalla ? 'page' : null }, p.texto)));
+}
+
+/* ---------- transiciones ---------- */
+const calma = window.matchMedia('(prefers-reduced-motion: reduce)');
+/** Cambia la pantalla con un fundido. Si el navegador no lo soporta, o la persona pidió menos movimiento, cambia de una. */
+function transicion(cambiar, tipo = 'pantalla') {
+  if (!document.startViewTransition || calma.matches || document.hidden) { cambiar(); return; }
+  document.documentElement.dataset.mueve = tipo;
+  const v = document.startViewTransition(cambiar);
+  v.ready.catch(() => {}); v.updateCallbackDone.catch(() => {});
+  v.finished.catch(() => {}).then(() => { if (document.documentElement.dataset.mueve === tipo) delete document.documentElement.dataset.mueve; });
+}
+// Elemento compartido: el nombre de la fila que se toca viaja hasta el título de la ficha.
+let origen = null;
+document.addEventListener('click', (ev) => { origen = ev.target.closest?.('tr.fila')?.querySelector('.nombre-cliente') ?? null; }, true);
 
 async function actualizarInsignia() {
   if (!estado.me) return;
@@ -209,10 +254,12 @@ const cargando = () => h('div', { class: 'vacio' }, 'Cargando…');
 const falla = (msg = 'No se pudo cargar esta pantalla.') => h('div', { class: 'vacio' }, h('b', null, 'Algo salió mal'), msg);
 const encabezado = (titulo, sub, acciones) => h('div', { class: 'encabezado' }, h('div', null, h('h1', null, titulo), sub && h('p', null, sub)), acciones);
 
+const columna = crearColumnas({ h, vaciar });
+
 function grafico(serieCompleta) {
   const movil = window.innerWidth < 600;
   const serie = movil ? serieCompleta.slice(-6) : serieCompleta;
-  const W = movil ? 380 : 720; const H = movil ? 230 : 250; const m = { i: 44, d: 8, s: 10, b: 28 };
+  const W = movil ? 380 : 560; const H = movil ? 230 : 240; const m = { i: 44, d: 8, s: 10, b: 28 };
   const max = Math.max(1, ...serie.flatMap((s) => [s.facturado, s.cobrado, s.sin_comprobante]));
   const paso = (() => { const crudo = max / 4; const pot = 10 ** Math.floor(Math.log10(crudo)); return [1, 2, 2.5, 5, 10].map((f) => f * pot).find((v) => v >= crudo); })();
   const tope = paso * 4;
@@ -221,19 +268,17 @@ function grafico(serieCompleta) {
   const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Facturado y cobrado por mes' });
   for (let k = 0; k <= 4; k += 1) {
     const v = paso * k;
-    svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: '#E6EEF1', 'stroke-width': 1 }),
-      h('text', { x: m.i - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': movil ? 12 : 11, fill: '#7C8B96' }, v >= 1000 ? `${v / 1000}k` : v));
+    svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: 'var(--linea)', 'stroke-width': 1 }),
+      h('text', { x: m.i - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': movil ? 12 : 11, fill: 'var(--gris)' }, v >= 1000 ? `${v / 1000}k` : v));
   }
   serie.forEach((s, i) => {
     const x0 = m.i + i * ancho; const bw = Math.min(14, ancho / 3.2); const cx = x0 + ancho / 2;
-    const barras = [[s.facturado, '#0D1B2A', 'Facturado'], [s.cobrado, '#00BCD4', 'Cobrado']];
-    if (s.sin_comprobante) barras.push([s.sin_comprobante, '#B7C6CD', 'Sin comprobante']);
+    const barras = [[s.facturado, 'var(--serie-1)', 'Facturado'], [s.cobrado, 'var(--serie-2)', 'Cobrado']];
+    if (s.sin_comprobante) barras.push([s.sin_comprobante, 'var(--serie-n)', 'Sin comprobante']);
     const total = barras.length * bw + (barras.length - 1) * 2;
-    barras.forEach(([v, color, nombre], j) => {
-      const alto = Math.max(0, (H - m.s - m.b) * (v / tope));
-      svg.append(h('rect', { x: cx - total / 2 + j * (bw + 2), y: y(v), width: bw, height: alto, rx: 3, fill: color }, h('title', null, `${mesCorto(s.periodo)} ${s.periodo.slice(0, 4)} · ${nombre}: ${usd(v)}`)));
-    });
-    svg.append(h('text', { x: cx, y: H - 9, 'text-anchor': 'middle', 'font-size': movil ? 13 : 11.5, fill: '#5B6B76' }, mesCorto(s.periodo)));
+    svg.append(columna({ zona: { x: x0, y: m.s, width: ancho, height: H - m.s - m.b }, orden: i, titulo: nombreMes(s.periodo), filas: barras.map(([v, color, nombre]) => [nombre, usd(v), color]),
+      barras: barras.map(([v, color], j) => h('rect', { x: cx - total / 2 + j * (bw + 2), y: y(v), width: bw, height: Math.max(0, (H - m.s - m.b) * (v / tope)), rx: 3, fill: color })) }));
+    svg.append(h('text', { x: cx, y: H - 9, 'text-anchor': 'middle', 'font-size': movil ? 13 : 11.5, fill: 'var(--gris)' }, mesCorto(s.periodo)));
   });
   return svg;
 }
@@ -498,8 +543,8 @@ async function vistaInicio(destino) {
       kpi('Clientes activos', String(t.clientes.activo), `${t.equipos.instalado} equipos instalados`)),
     h('div', { class: 'rejilla dos-iguales' },
       h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, `Facturado y cobrado, últimos ${window.innerWidth < 600 ? 6 : 12} meses`), grafico(t.serie),
-        h('div', { class: 'leyenda' }, h('span', null, h('i', { style: 'background:#0D1B2A' }), 'Facturado'), h('span', null, h('i', { style: 'background:#00BCD4' }), 'Cobrado'),
-          t.serie.some((s) => s.sin_comprobante) && h('span', null, h('i', { style: 'background:#B7C6CD' }), 'Cuentas sin comprobante (aparte)'))),
+        h('div', { class: 'leyenda' }, h('span', null, h('i', { style: 'background:var(--serie-1)' }), 'Facturado'), h('span', null, h('i', { style: 'background:var(--serie-2)' }), 'Cobrado'),
+          t.serie.some((s) => s.sin_comprobante) && h('span', null, h('i', { style: 'background:var(--serie-n)' }), 'Cuentas sin comprobante (aparte)'))),
       h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para atender'),
         t.alertas.length ? t.alertas.map((a) => h('div', { class: `alerta-item ${a.nivel}` }, a.texto, h('a', { href: a.destino }, 'Ver')))
           : h('div', { class: 'vacio' }, h('b', null, 'Todo en orden'), 'No hay nada pendiente.'))),
@@ -516,9 +561,9 @@ async function vistaInicio(destino) {
 }
 
 async function vistaClientes(destino) {
-  const f = { q: '', estado: 'activo', pagina: 1 };
+  const f = recordar('clientes', { q: '', estado: 'activo', pagina: 1 });
   const cuerpo = h('div');
-  const buscar = h('input', { type: 'search', placeholder: 'Buscar por razón social o nombre comercial', 'aria-label': 'Buscar cliente' });
+  const buscar = h('input', { type: 'search', value: f.q, placeholder: 'Buscar por nombre o CUIT', 'aria-label': 'Buscar cliente' });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Estado del cliente', style: 'margin:0' });
   const pintarSeg = () => vaciar(seg).append(...[['activo', 'Activos'], ['inactivo', 'Inactivos'], ['', 'Todos']].map(([k, t]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(f.estado === k), onclick: () => { f.estado = k; f.pagina = 1; pintarSeg(); cargar(); } }, t)));
   pintarSeg();
@@ -686,7 +731,7 @@ async function vistaAjustesIpc(destino) {
   if (puede('contratos.editar')) await importar(true); else await cargar();
 }
 
-async function vistaCliente(destino, id) {
+async function vistaCliente(destino, id, inicial) {
   const d = await api(`/api/clientes/${id}`).catch((e) => { if (e.estado === 404) return null; throw e; });
   if (!d) { destino.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos ese cliente'), h('a', { href: '#/clientes' }, 'Volver a clientes'))); return; }
   const c = d.cliente;
@@ -760,11 +805,11 @@ async function vistaCliente(destino, id) {
           : h('p', { class: 'apoyo' }, 'Esta cuenta todavía no tuvo responsable asignado.')));
     }
   }
-  pestanas.forEach(([clave, texto]) => barra.append(h('button', { type: 'button', role: 'tab', 'data-clave': clave, onclick: () => mostrar(clave) }, texto)));
+  pestanas.forEach(([clave, texto]) => barra.append(h('button', { type: 'button', role: 'tab', 'data-clave': clave, onclick: () => { history.replaceState(null, '', `#/clientes/${id}${clave === 'resumen' ? '' : `/${clave}`}`); return mostrar(clave); } }, texto))); // la pestaña queda en la dirección: volver o guardar no la pierde
   destino.append(h('a', { href: '#/clientes', class: 'apoyo' }, '← Clientes'),
     encabezado(c.nombre_comercial || c.razon_social, c.nombre_comercial && c.nombre_comercial !== c.razon_social ? c.razon_social : null, h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, chipEstado(c.estado),
       pcl.botonExcel(id), puede('clientes.editar') && h('button', { class: 'btn', type: 'button', onclick: () => cajonLateral('Editar datos del cliente', (x) => { const caja = h('div', null, cargando()); crm.formCliente(d, x, () => navegar()).then((f) => vaciar(caja).append(f)); return caja; }) }, 'Editar datos'))), barra, panel);
-  await mostrar('resumen');
+  await mostrar(pestanas.some(([k]) => k === inicial) ? inicial : 'resumen');
 }
 
 
@@ -824,11 +869,11 @@ function bloqueSla(k, titulo = 'SLA de resolución') {
 }
 
 async function vistaTickets(destino) {
-  const f = { vista: puede('tickets.atender') && !puede('tickets.asignar') ? 'mios' : 'activos', q: '', pagina: 1 };
+  const f = recordar('tickets', { vista: puede('tickets.atender') && !puede('tickets.asignar') ? 'mios' : 'activos', q: '', pagina: 1 });
   const cuerpo = h('div');
   const vistas = [['activos', 'Activos'], ['mios', 'Míos'], ['sin', 'Sin asignar'], ['vencidos', 'Vencidos'], ['cerrados', 'Resueltos y cerrados']];
   const barra = h('div', { class: 'pestanas', role: 'tablist' });
-  const buscar = h('input', { type: 'search', placeholder: 'Buscar por número, asunto o cliente', 'aria-label': 'Buscar ticket' });
+  const buscar = h('input', { type: 'search', value: f.q, placeholder: 'Buscar por número, asunto o cliente', 'aria-label': 'Buscar ticket' });
   let tiempo;
   buscar.addEventListener('input', () => { clearTimeout(tiempo); tiempo = setTimeout(() => { f.q = buscar.value; f.pagina = 1; cargar(); }, 250); });
   vistas.forEach(([c, t]) => barra.append(h('button', { type: 'button', 'data-clave': c, onclick: () => { f.vista = c; f.pagina = 1; cargar(); } }, t)));
@@ -843,8 +888,9 @@ async function vistaTickets(destino) {
       if (f.vista === 'mios') { p.set('estado', 'activos'); p.set('asignado', 'yo'); }
       if (f.vista === 'sin') { p.set('estado', 'activos'); p.set('asignado', 'sin'); }
       if (f.vista === 'vencidos') p.set('vencidos', 'true');
+      if (f.vista === 'cerrados') p.set('estado', 'terminados');
       const r = await api(`/api/tickets?${p}`);
-      const items = f.vista === 'cerrados' ? r.items.filter((t) => ['resuelto', 'cerrado'].includes(t.estado)) : r.items;
+      const { items } = r;
       vaciar(cuerpo);
       if (!items.length) { cuerpo.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No hay tickets en esta vista'), 'Cuando haya, van a aparecer acá.')); return; }
       cuerpo.append(h('div', { class: 'tarjeta', style: 'padding:6px 8px' }, h('table', { class: 'tarjetas' },
@@ -1154,11 +1200,11 @@ async function vistaEtiquetas(destino, ids) {
 }
 
 async function vistaEquipos(destino, clienteId = null) {
-  const f = { q: '', estado: '', pagina: 1, vista: 'contrato' }; const cuerpo = h('div'); const resumen = h('div', { class: 'rejilla kpis' });
+  const f = recordar(`equipos-${clienteId ?? ''}`, { q: '', estado: '', pagina: 1, vista: 'contrato' }); const cuerpo = h('div'); const resumen = h('div', { class: 'rejilla kpis' });
   const elegidos = new Set(); const botonEtiquetas = h('button', { class: 'btn', type: 'button', disabled: true, onclick: () => { location.hash = `#/equipos/etiquetas/${[...elegidos].join(',')}`; } }, 'Etiquetas');
   const actualizarEtiquetas = () => { botonEtiquetas.disabled = elegidos.size === 0; botonEtiquetas.textContent = elegidos.size ? `Etiquetas (${elegidos.size})` : 'Etiquetas'; };
-  const buscar = h('input', { type: 'search', placeholder: 'Buscar por serie, modelo o cliente', 'aria-label': 'Buscar equipo' });
-  const filtro = h('select', { 'aria-label': 'Estado' }, h('option', { value: '' }, 'Todos los estados'), ...Object.entries(ESTADO_EQUIPO).map(([v, [t]]) => h('option', { value: v }, t)));
+  const buscar = h('input', { type: 'search', value: f.q, placeholder: 'Buscar por serie, modelo o cliente', 'aria-label': 'Buscar equipo' });
+  const filtro = h('select', { 'aria-label': 'Estado' }, h('option', { value: '' }, 'Todos los estados'), ...Object.entries(ESTADO_EQUIPO).map(([v, [t]]) => h('option', { value: v, selected: v === f.estado }, t)));
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Cómo ver los equipos', style: 'margin:0 0 16px' });
   const pintarSeg = () => vaciar(seg).append(...[['contrato', 'Por contrato'], ['lista', 'Lista']].map(([k, t]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(f.vista === k), onclick: () => { f.vista = k; f.pagina = 1; pintarSeg(); cargar(); } }, t)));
   pintarSeg();
@@ -1622,23 +1668,27 @@ const portalAdm = crearPortalAdmin({ h, api, fecha, chip, cargando, cajon: cajon
 const rem = crearRemitos({ h, vaciar, api, fecha, cuando, chip, puede, cargando, encabezado, usd, cajon: cajonLateral, aviso: toast });
 const eqn = crearEquiposNegocio({ h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso: toast, navegar: () => navegar() });
 const cst = crearCostos({ h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
-const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, mesCorto, cajon: cajonLateral, chipTicket });
+const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, columna, mesCorto, cajon: cajonLateral, chipTicket });
 const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, cajon: cajonLateral });
 const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
 const mon = crearMonitoreo({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha });
 const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });
 const cob = crearCobranzas({ h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto });
 
+const buscador = crearBuscador({ h, vaciar, api, estado, puede, icono, chipEstado, chipTicket, fecha, monto, nombreMes });
+
+let turno = 0; let pantallaPrevia = null;
 async function navegar() {
   if (!estado.me || !contenedor) return;
   const [ruta = 'inicio', param, sub] = location.hash.replace(/^#\//, '').split('/');
-  document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('activo', a.dataset.ruta === ruta));
-  const destino = vaciar(contenedor);
-  destino.append(cargando());
-  const nuevo = h('div');
+  const yo = turno += 1; const lugar = ubicar(ruta, param); const desde = origen; origen = null;
+  marcarMenu(lugar?.grupo);
+  const destino = contenedor; const nuevo = h('div');
+  if (!destino.childNodes.length) destino.append(cargando());
+  destino.setAttribute('aria-busy', 'true'); // la pantalla anterior queda atenuada hasta tener la nueva: no hay destello en blanco
   try {
     if (ruta === 'inicio') await vistaInicio(nuevo);
-    else if (ruta === 'clientes' && puede('clientes.ver')) await (param === 'nuevo' && puede('clientes.editar') ? crm.vistaNuevoCliente(nuevo) : param ? vistaCliente(nuevo, param) : vistaClientes(nuevo));
+    else if (ruta === 'clientes' && puede('clientes.ver')) await (param === 'nuevo' && puede('clientes.editar') ? crm.vistaNuevoCliente(nuevo) : param ? vistaCliente(nuevo, param, sub) : vistaClientes(nuevo));
     else if (ruta === 'hunting' && puede('leads.ver')) await crm.vistaHunting(nuevo);
     else if (ruta === 'contratos' && puede('contratos.ver')) await (param === 'nuevo' ? ctr.vistaNuevoContrato(nuevo, sub) : param ? ctr.vistaContrato(nuevo, param) : ctr.vistaContratos(nuevo));
     else if (ruta === 'contadores' && puede('contadores.ver')) await cnt.vistaContadores(nuevo, param, sub);
@@ -1690,15 +1740,28 @@ async function navegar() {
     else if (ruta === 'auditoria' && puede('auditoria.ver')) await vistaAuditoria(nuevo);
     else if (PRONTO[ruta]) vistaPronto(nuevo, ruta);
     else nuevo.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos esa pantalla'), h('a', { href: '#/inicio' }, 'Ir al inicio')));
-    vaciar(destino).append(...nuevo.childNodes);
   } catch (e) {
-    if (e.message !== 'sesion') vaciar(destino).append(falla());
+    if (e.message === 'sesion') return;
+    vaciar(nuevo).append(falla());
   }
-  window.scrollTo(0, 0);
-  document.title = 'JustPrint ERP';
+  if (yo !== turno || !estado.me) return; // mientras cargaba se abrió otra pantalla
+  const pantalla = `${ruta}/${param ?? ''}`; const misma = pantalla === pantallaPrevia; pantallaPrevia = pantalla;
+  const titulo = nuevo.querySelector('h1'); const secciones = pantallasDelGrupo(lugar, param);
+  const mostrar = () => {
+    vaciar(destino).append(...(secciones ? [secciones] : []), ...nuevo.childNodes);
+    destino.removeAttribute('aria-busy');
+    if (secciones) secciones.scrollLeft = (secciones.querySelector('[aria-current]')?.offsetLeft ?? 0) - secciones.offsetLeft - 40; // en el celular, que se vea la pestaña activa
+    if (!misma) window.scrollTo(0, 0); // al guardar algo en la misma pantalla, queda donde estaba
+  };
+  document.title = titulo ? `${titulo.textContent} · JustPrint` : 'JustPrint ERP';
+  if (misma) { mostrar(); return; }
+  const viaja = desde?.isConnected && titulo;
+  if (viaja) desde.style.viewTransitionName = 'titulo';
+  transicion(() => { mostrar(); if (viaja) { titulo.style.viewTransitionName = 'titulo'; setTimeout(() => { titulo.style.viewTransitionName = ''; }, 700); } });
 }
 
 function iniciar() {
+  estado.filtros = {}; pantallaPrevia = null;
   armarEstructura();
   if (!location.hash) location.hash = '#/inicio';
   navegar();
