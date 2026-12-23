@@ -7,6 +7,7 @@ import { crearContadores } from './contadores.js';
 import { crearMonitoreo } from './monitoreo.js';
 import { crearCotizador } from './cotizador.js';
 import { crearPanelCliente } from './cliente_panel.js';
+import { crearDireccion } from './direccion.js';
 import { crearCostos } from './costos.js';
 import { crearEquiposNegocio } from './equipos_negocio.js';
 import { crearDocumentos } from './documentos.js';
@@ -113,7 +114,7 @@ Object.assign(ICONOS, {
 });
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.23.4'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.23.5'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const PRONTO = {};
 
 /* ---------- ingreso ---------- */
@@ -249,7 +250,7 @@ function transicion(cambiar, tipo = 'pantalla') {
 }
 // Elemento compartido: el nombre de la fila que se toca viaja hasta el título de la ficha.
 let origen = null;
-document.addEventListener('click', (ev) => { origen = ev.target.closest?.('tr.fila')?.querySelector('.nombre-cliente') ?? null; }, true);
+document.addEventListener('click', (ev) => { origen = ev.target.closest?.('tr.fila, .mapa-cliente')?.querySelector('.nombre-cliente') ?? null; }, true);
 
 async function actualizarInsignia() {
   if (!estado.me) return;
@@ -264,10 +265,10 @@ const encabezado = (titulo, sub, acciones) => h('div', { class: 'encabezado' }, 
 const columna = crearColumnas({ h, vaciar });
 const graficos = crearGraficos({ h, columna, mesCorto, fecha });
 
-function grafico(serieCompleta) {
+function grafico(serieCompleta, amplio = false) {
   const movil = window.innerWidth < 600;
   const serie = movil ? serieCompleta.slice(-6) : serieCompleta;
-  const W = movil ? 380 : 560; const H = movil ? 230 : 240; const m = { i: 44, d: 8, s: 10, b: 28 };
+  const W = movil ? 380 : amplio ? 960 : 560; const H = movil ? 230 : amplio ? 280 : 240; const m = { i: 44, d: 8, s: 10, b: 28 };
   const max = Math.max(1, ...serie.flatMap((s) => [s.facturado, s.cobrado, s.sin_comprobante]));
   const paso = (() => { const crudo = max / 4; const pot = 10 ** Math.floor(Math.log10(crudo)); return [1, 2, 2.5, 5, 10].map((f) => f * pot).find((v) => v >= crudo); })();
   const tope = paso * 4;
@@ -280,7 +281,7 @@ function grafico(serieCompleta) {
       h('text', { x: m.i - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': movil ? 12 : 11, fill: 'var(--gris)' }, v >= 1000 ? `${v / 1000}k` : v));
   }
   serie.forEach((s, i) => {
-    const x0 = m.i + i * ancho; const bw = Math.min(14, ancho / 3.2); const cx = x0 + ancho / 2;
+    const x0 = m.i + i * ancho; const bw = Math.min(amplio ? 24 : 14, ancho / 3.2); const cx = x0 + ancho / 2;
     const barras = [[s.facturado, 'var(--serie-1)', 'Facturado'], [s.cobrado, 'var(--serie-2)', 'Cobrado']];
     if (s.sin_comprobante) barras.push([s.sin_comprobante, 'var(--serie-n)', 'Sin comprobante']);
     const total = barras.length * bw + (barras.length - 1) * 2;
@@ -440,7 +441,7 @@ async function vistaUsuario(destino, id) {
 }
 
 /* ---------- tableros por área ---------- */
-const kpiTarjeta = (rotulo, valor, nota, clase, href) => h(href ? 'a' : 'div', { class: `tarjeta kpi ${clase ?? ''}`, href, style: href ? 'text-decoration:none;color:inherit' : null }, h('div', { class: 'rotulo' }, rotulo), h('div', { class: 'valor' }, valor), nota && h('div', { class: 'nota' }, nota));
+const kpiTarjeta = (rotulo, valor, nota, clase, href) => h(href ? 'a' : 'div', { class: `tarjeta kpi ${clase ?? ''}${href ? ' toca' : ''}`, href, style: href ? 'text-decoration:none;color:inherit' : null }, h('div', { class: 'rotulo' }, rotulo), h('div', { class: 'valor' }, valor), nota && h('div', { class: 'nota' }, nota));
 const listaTickets = (items, vacio) => (items.length ? h('ul', { class: 'lista' }, items.map((k) => h('li', null,
   h('div', null, h('a', { href: `#/tickets/${k.id}` }, h('b', null, `${k.numero} · ${k.cliente}`)), h('div', { class: 'apoyo' }, k.asunto, k.tecnico ? ` · ${k.tecnico}` : '')),
   h('span', null, k.prioridad !== 'normal' && chip(k.prioridad, PRIORIDAD[k.prioridad]), ' ', chipSla(k.sla))))) : h('div', { class: 'vacio' }, vacio));
@@ -451,16 +452,16 @@ async function vistaEquipoTecnico(destino) {
   const lista = (r, vacio) => (r.items.length ? h('ul', { class: 'lista' }, r.items.map((k) => h('li', null, h('div', null, h('a', { href: `#/tickets/${k.id}` }, h('b', null, `${k.numero} · ${k.nombre_comercial || k.cliente}`)), h('div', { class: 'apoyo' }, k.asunto, k.tecnico ? ` · ${k.tecnico}` : '')),
     h('span', null, k.prioridad !== 'normal' && chip(k.prioridad, PRIORIDAD[k.prioridad]), ' ', chipSla(k.sla))))) : h('div', { class: 'vacio' }, vacio));
   agregar(destino, [encabezado(`Hola, ${estado.me.nombre.split(' ')[0]}`, 'Equipo técnico · horas hábiles', h('div', { class: 'acciones' }, mio && h('a', { class: 'btn', href: '#/mi-dia' }, `Mi día (${mio.visitas_hoy.length} visita${mio.visitas_hoy.length === 1 ? '' : 's'})`), h('a', { class: 'btn', href: '#/servicio' }, 'Tablero completo'))),
-    h('div', { class: 'rejilla kpis' }, kpiTarjeta('Tickets abiertos', String(t.abiertos), t.antiguedad_media_horas != null ? `${t.antiguedad_media_horas} h de antigüedad media` : null, '', '#/tickets'), kpiTarjeta('Sin asignar', String(t.sin_asignar), null, t.sin_asignar ? 'alerta' : ''),
-      kpiTarjeta('SLA vencido', String(t.vencidos), null, t.vencidos ? 'alerta' : ''), kpiTarjeta('Urgentes', String(t.por_prioridad.urgente ?? 0), `${t.por_prioridad.alta ?? 0} de prioridad alta`, (t.por_prioridad.urgente ?? 0) ? 'alerta' : '')),
+    h('div', { class: 'rejilla kpis' }, kpiTarjeta('Tickets abiertos', String(t.abiertos), t.antiguedad_media_horas != null ? `${t.antiguedad_media_horas} h de antigüedad media` : null, '', '#/tickets/activos'), kpiTarjeta('Sin asignar', String(sinAsignar.total), null, sinAsignar.total ? 'alerta' : '', '#/tickets/sin'),
+      kpiTarjeta('Fuera de plazo', String(t.vencidos), null, t.vencidos ? 'alerta' : '', '#/tickets/vencidos'), kpiTarjeta('Urgentes', String(t.por_prioridad.urgente ?? 0), `${t.por_prioridad.alta ?? 0} de prioridad alta`, (t.por_prioridad.urgente ?? 0) ? 'alerta' : '')),
+    h('div', { class: 'rejilla dos-iguales' }, h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para asignar'), lista(sinAsignar, 'No hay tickets sin asignar.')),
+      h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Fuera de plazo'), lista({ items: porVencer.items.filter((k) => k.sla?.vencido) }, 'Ningún ticket fuera de plazo.'))),
     h('div', { class: 'tarjeta', style: 'padding:6px 8px;margin-bottom:16px' }, h('p', { class: 'etiqueta', style: 'padding:8px 8px 0' }, 'Cada técnico este mes'),
       h('table', { class: 'tarjetas' }, h('thead', null, h('tr', null, ['Técnico', 'Abiertos', 'Vencidos', 'Resueltos', 'Tiempo medio', '% en SLA'].map((x, k) => h('th', { class: k ? 'num' : '' }, x)))),
         h('tbody', null, t.tecnicos.map((x) => h('tr', null, h('td', { 'data-rotulo': 'Técnico' }, h('span', { class: 'nombre-cliente' }, x.nombre)), h('td', { class: 'num', 'data-rotulo': 'Abiertos' }, x.abiertos),
           h('td', { class: 'num', 'data-rotulo': 'Vencidos' }, x.vencidos ? chip(String(x.vencidos), 'malo') : '0'), h('td', { class: 'num', 'data-rotulo': 'Resueltos' }, x.resueltos_mes),
           h('td', { class: 'num', 'data-rotulo': 'Tiempo medio' }, x.horas_medias == null ? '—' : `${x.horas_medias} h`), h('td', { class: 'num', 'data-rotulo': '% en SLA' }, x.pct_sla == null ? '—' : `${x.pct_sla}%${x.muestra_chica ? ' *' : ''}`))))),
       h('p', { class: 'apoyo', style: 'padding:0 8px' }, '* menos de 5 tickets resueltos: dato poco representativo.')),
-    h('div', { class: 'rejilla dos-iguales' }, h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para asignar'), lista(sinAsignar, 'No hay tickets sin asignar.')),
-      h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'SLA vencido'), lista(porVencer, 'Ningún ticket vencido.'))),
     t.reincidencia.length > 0 && h('div', { class: 'tarjeta', style: 'margin-top:16px' }, h('p', { class: 'etiqueta' }, 'Equipos con fallas repetidas (30 días)'),
       h('ul', { class: 'lista' }, t.reincidencia.map((e) => h('li', null, h('a', { href: `#/equipos/${e.id}` }, h('b', null, `${e.modelo} · ${e.numero_serie}`)), chip(`${e.tickets} tickets`, 'aviso'))))),
     h('div', { style: 'margin-top:16px' }, bloqueSla(t.sla, 'SLA de resolución del equipo'))]);
@@ -470,8 +471,8 @@ async function vistaAtencion(destino) {
   const t = await api('/api/tableros/atencion');
   agregar(destino, [encabezado(`Hola, ${estado.me.nombre.split(' ')[0]}`, 'Atención al cliente · lo que hay que mover hoy',
     puede('tickets.crear') && h('div', { class: 'acciones' }, h('a', { class: 'btn btn-principal', href: '#/tickets/nuevo' }, '+ Nuevo ticket'))),
-  h('div', { class: 'rejilla kpis' }, kpiTarjeta('Tickets abiertos', String(t.abiertos), `${t.nuevos_hoy} nuevos hoy`, '', '#/tickets'),
-    kpiTarjeta('Sin asignar', String(t.sin_asignar_total), null, t.sin_asignar_total ? 'alerta' : ''), kpiTarjeta('SLA vencido', String(t.vencidos), null, t.vencidos ? 'alerta' : ''),
+  h('div', { class: 'rejilla kpis' }, kpiTarjeta('Tickets abiertos', String(t.abiertos), `${t.nuevos_hoy} nuevos hoy`, '', '#/tickets/activos'),
+    kpiTarjeta('Sin asignar', String(t.sin_asignar_total), null, t.sin_asignar_total ? 'alerta' : '', '#/tickets/sin'), kpiTarjeta('Fuera de plazo', String(t.vencidos), null, t.vencidos ? 'alerta' : '', '#/tickets/vencidos'),
     kpiTarjeta('Esperando al cliente', String(t.esperando_cliente_total))),
   h('div', { class: 'rejilla dos-iguales' },
     h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para asignar'), listaTickets(t.sin_asignar, 'No hay tickets sin asignar.')),
@@ -492,8 +493,8 @@ async function vistaComercial(destino) {
   const enlace = (c) => h('a', { href: `#/clientes/${c.cliente_id}` }, h('b', null, c.cliente));
   agregar(destino, [encabezado(`Hola, ${estado.me.nombre.split(' ')[0]}`, `Tu cartera · valores en USD netos, sin IVA`, puede('clientes.editar') && h('div', { class: 'acciones' }, h('a', { class: 'btn', href: '#/clientes' }, 'Ver clientes'))),
     esc && esc.items.length > 0 && h('a', { class: 'alerta-item aviso', href: '#/cobranzas' }, `Cobranzas te pasó ${esc.items.length} factura${esc.items.length === 1 ? '' : 's'} para que gestiones el cobro (${usd(esc.resumen.total_usd)})`, h('span', null, 'Ver')),
-    h('div', { class: 'rejilla kpis' }, kpiTarjeta('Clientes en cartera', String(t.clientes.total), `${t.clientes.activo} activos · ${t.clientes.inactivo} inactivos`), kpiTarjeta('Abono mensual', usd(t.abono_mensual), `${t.contratos_vigentes} contratos vigentes`),
-      kpiTarjeta('Por cobrar', usd(t.por_cobrar.usd), null, t.por_cobrar.usd > 0 ? 'alerta' : ''), t.sin_responsable != null ? kpiTarjeta('Sin responsable', String(t.sin_responsable), null, t.sin_responsable ? 'alerta' : '') : kpiTarjeta('Contratos por vencer', String(t.por_vencer.length))),
+    h('div', { class: 'rejilla kpis' }, kpiTarjeta('Clientes en cartera', String(t.clientes.total), `${t.clientes.activo} activos · ${t.clientes.inactivo} inactivos`, '', '#/clientes'), kpiTarjeta('Abono mensual', usd(t.abono_mensual), `${t.contratos_vigentes} contratos vigentes`, '', '#/contratos'),
+      kpiTarjeta('Por cobrar', usd(t.por_cobrar.usd), null, t.por_cobrar.usd > 0 ? 'alerta' : '', puede('cobranzas.escaladas') || puede('cobranzas.gestionar') ? '#/cobranzas' : null), t.sin_responsable != null ? kpiTarjeta('Sin responsable', String(t.sin_responsable), null, t.sin_responsable ? 'alerta' : '') : kpiTarjeta('Contratos por vencer', String(t.por_vencer.length))),
     h('div', { class: 'rejilla dos-iguales' },
       h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Contratos que vencen en 3 meses'), lista(t.por_vencer, (c) => h('li', null, h('div', null, enlace(c), h('div', { class: 'apoyo' }, c.contrato)), chip(`Vence ${fecha(c.vence)}`, c.vence < new Date().toISOString().slice(0, 10) ? 'malo' : 'aviso')), 'No hay vencimientos cerca.')),
       h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Clientes con deuda'), lista(t.por_cobrar.clientes, (c) => h('li', null, h('div', null, enlace(c), h('div', { class: 'apoyo' }, `${c.max_dias} día${c.max_dias === 1 ? '' : 's'} la más vieja`)), h('b', null, usd(c.usd))), 'Nadie debe nada.'))),
@@ -518,7 +519,7 @@ async function vistaFinanzas(destino) {
       h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para reclamar primero'), cob.items.filter((x) => x.color !== 'verde').length ? h('ul', { class: 'lista' }, cob.items.filter((x) => x.color !== 'verde').slice(0, 6).map((x) => h('li', null, h('div', null, h('b', null, x.cliente), h('div', { class: 'apoyo' }, `${nombreMes(x.periodo)} · venció hace ${x.dias_vencida} día${x.dias_vencida === 1 ? '' : 's'}`)), h('span', null, chip(x.color === 'rojo' ? 'Muy vencida' : 'Vencida', x.color), ' ', h('b', null, usd(x.saldo_usd)))))) : h('div', { class: 'vacio' }, 'Nada vencido. Todo dentro del plazo.')))]);
 }
 
-async function vistaInicio(destino) {
+async function vistaInicio(destino, param) {
   if (!puede('tableros.direccion')) {
     const areas = estado.me.areas.map((a) => a.area);
     if (areas.includes('Atención') && puede('tickets.crear')) { await vistaAtencion(destino); return; }
@@ -529,43 +530,12 @@ async function vistaInicio(destino) {
     if (puede('tickets.atender')) { await vistaMiDia(destino); return; }
   }
   if (!puede('tableros.direccion')) {
-    destino.append(encabezado(`Hola, ${estado.me.nombre.split(' ')[0]}`, 'Tu tablero por área llega en las próximas etapas.'),
-      h('div', { class: 'tarjeta' }, h('h2', null, 'Mientras tanto'), h('p', null, 'Ya podés consultar los clientes que te corresponden desde el menú de la izquierda.'),
-        puede('clientes.ver') && h('a', { class: 'btn btn-principal', href: '#/clientes' }, 'Ver clientes')));
+    const accesos = menuDe(estado.me).filter((g) => g.clave !== 'inicio');
+    destino.append(encabezado(`Hola, ${estado.me.nombre.split(' ')[0]}`, accesos.length ? 'Elegí por dónde empezar.' : 'Tu usuario todavía no tiene pantallas asignadas. Pedíselas a Dirección.'),
+      h('div', { class: 'accesos' }, accesos.map((g) => h('a', { class: 'tarjeta kpi toca', href: `#/${g.pantallas[0].ruta}` }, icono(g.clave), h('b', null, g.texto), h('span', { class: 'apoyo' }, g.pantallas.map((p) => p.texto).join(', '))))));
     return;
   }
-  let alcance = 'facturan';
-  try { if (localStorage.getItem('jp_alcance') === 'todos') alcance = 'todos'; } catch { /* sin almacenamiento */ }
-  const t = await api(`/api/tableros/direccion?alcance=${alcance}`);
-  const selector = h('div', { class: 'seg', role: 'group', 'aria-label': 'Qué cuentas incluir', style: 'margin:0' },
-    [['facturan', 'Solo las que se facturan'], ['todos', 'Todas las cuentas']].map(([k, tx]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(alcance === k),
-      onclick: () => { try { localStorage.setItem('jp_alcance', k); } catch { /* sin almacenamiento */ } navegar(); } }, tx)));
-  const mes = [...t.serie].reverse().find((s) => s.facturado > 0) ?? t.serie.at(-1);
-  const kpi = (rotulo, valor, nota, clase) => h('div', { class: `tarjeta kpi ${clase ?? ''}` }, h('div', { class: 'rotulo' }, rotulo), h('div', { class: 'valor' }, valor), h('div', { class: 'nota' }, nota));
-  destino.append(
-    encabezado('Dirección', `Foto completa del negocio · valores en USD netos, sin IVA${t.alcance === 'todos' ? ' · incluye cuentas sin comprobante' : ''}${t.cotizacion ? ` · dólar BNA ${t.cotizacion.valor.toLocaleString('es-AR', { minimumFractionDigits: 2 })} (${fecha(t.cotizacion.fecha)})` : ''}`, selector),
-    h('div', { class: 'rejilla kpis' },
-      kpi('Abono mensual vigente', usd(t.abono_mensual), t.abono_no_facturable ? `+ ${usd(t.abono_no_facturable)} de cuentas no facturables` : `${t.contratos_vigentes} contratos vigentes`),
-      kpi(`Facturado en ${mesCorto(mes.periodo)}`, usd(mes.facturado), `Cobrado de eso: ${usd(mes.cobrado)}`),
-      kpi('Por cobrar', usd(t.por_cobrar.usd), `${t.por_cobrar.facturas} factura${t.por_cobrar.facturas === 1 ? '' : 's'} emitida${t.por_cobrar.facturas === 1 ? '' : 's'}`, t.por_cobrar.usd > 0 ? 'alerta' : ''),
-      kpi('Clientes activos', String(t.clientes.activo), `${t.equipos.instalado} equipos instalados`)),
-    h('div', { class: 'rejilla dos-iguales' },
-      h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, `Facturado y cobrado, últimos ${window.innerWidth < 600 ? 6 : 12} meses`), grafico(t.serie),
-        h('div', { class: 'leyenda' }, h('span', null, h('i', { style: 'background:var(--serie-1)' }), 'Facturado'), h('span', null, h('i', { style: 'background:var(--serie-2)' }), 'Cobrado'),
-          t.serie.some((s) => s.sin_comprobante) && h('span', null, h('i', { style: 'background:var(--serie-n)' }), 'Cuentas sin comprobante (aparte)'))),
-      h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para atender'),
-        t.alertas.length ? t.alertas.map((a) => h('div', { class: `alerta-item ${a.nivel}` }, a.texto, h('a', { href: a.destino }, 'Ver')))
-          : h('div', { class: 'vacio' }, h('b', null, 'Todo en orden'), 'No hay nada pendiente.'))),
-    bloqueSla(t.sla),
-    h('div', { class: 'rejilla dos-iguales', style: 'margin-top:16px' },
-      h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Clientes con más ingresos · 12 meses (USD neto)'),
-        t.top_clientes.length ? h('ul', { class: 'lista' }, t.top_clientes.map((c) => h('li', { style: 'display:block' },
-          h('div', { style: 'display:flex;justify-content:space-between' }, h('a', { href: `#/clientes/${c.cliente_id}` }, c.cliente), h('b', null, usd(c.usd))),
-          h('div', { class: 'barrita' }, h('span', { style: `width:${Math.round((c.usd / t.top_clientes[0].usd) * 100)}%` }))))) : h('div', { class: 'vacio' }, 'Todavía no hay facturación.')),
-      h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, `Tickets abiertos (${t.tickets.abiertos})`),
-        t.tickets.lista.length ? h('ul', { class: 'lista' }, t.tickets.lista.map((k) => h('li', null,
-          h('div', null, h('b', null, `${k.numero} · ${k.cliente}`), h('div', { class: 'apoyo' }, k.asunto)), chip(k.prioridad, k.prioridad === 'urgente' ? 'malo' : k.prioridad === 'alta' ? 'aviso' : 'mudo'))))
-          : h('div', { class: 'vacio' }, h('b', null, 'Sin tickets abiertos'), `${t.tickets.cerrados_30_dias} cerrados en los últimos 30 días.`))));
+  await dir.vistaDireccion(destino, param);
 }
 
 async function vistaClientes(destino) {
@@ -1451,13 +1421,13 @@ async function vistaVentaDirecta(destino) {
 
 /* ---------- navegación ---------- */
 const { dato } = crearEdicion({ h, vaciar, aviso: toast, fecha });
-const conf = crearConfiguracion({ h, agregar, vaciar, api, chip, cargando, encabezado, estado });
+const conf = crearConfiguracion({ h, agregar, vaciar, api, chip, cargando, encabezado, estado, dato });
 const crm = crearCrm({ h, agregar, vaciar, api, usd, fecha, chip, puede, cargando, encabezado, estado, cajon: cajonLateral, aviso: toast, kpiTarjeta });
 const docs = crearDocumentos({ h, vaciar, api, fecha, chip, puede, cargando, cajon: cajonLateral, aviso: toast });
 const portalAdm = crearPortalAdmin({ h, api, fecha, chip, cargando, cajon: cajonLateral, aviso: toast });
 const rem = crearRemitos({ h, vaciar, api, fecha, cuando, chip, puede, cargando, encabezado, usd, cajon: cajonLateral, aviso: toast });
-const eqn = crearEquiposNegocio({ h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso: toast, navegar: () => navegar() });
-const cst = crearCostos({ h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
+const eqn = crearEquiposNegocio({ graficos, h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso: toast, navegar: () => navegar() });
+const cst = crearCostos({ graficos, h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
 const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, graficos, cajon: cajonLateral, chipTicket });
 const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, cajon: cajonLateral });
 const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
@@ -1473,6 +1443,8 @@ const cob = crearCobranzas({ h, agregar, vaciar, api, usd, usd2, monto, fecha, c
 const fcl = crearFichaCliente({ h, agregar, vaciar, api, fecha, chip, puede, cargando, falla, encabezado, estado, cajon: cajonLateral, aviso: toast, chipEstado, dato, transicion, navegar: () => navegar(), tarjetaContrato,
   tablaFacturas: tabFacturas, tablaTickets: ticketsCliente, mod: { crm, pcl, eqn, docs, rem, cst, cob, mon, evo, portalAdm } });
 
+const dir = crearDireccion({ h, api, usd, fecha, chip, encabezado, estado, nombreMes, mesCorto, graficos, grafico, bloqueSla, navegar: () => navegar() });
+
 const buscador = crearBuscador({ h, vaciar, api, estado, puede, icono, chipEstado, chipTicket, fecha, monto, nombreMes });
 
 let turno = 0; let pantallaPrevia = null;
@@ -1485,7 +1457,7 @@ async function navegar() {
   if (!destino.childNodes.length) destino.append(cargando());
   destino.setAttribute('aria-busy', 'true'); // la pantalla anterior queda atenuada hasta tener la nueva: no hay destello en blanco
   try {
-    if (ruta === 'inicio') await vistaInicio(nuevo);
+    if (ruta === 'inicio') await vistaInicio(nuevo, param);
     else if (ruta === 'clientes' && puede('clientes.ver')) await (param === 'nuevo' && puede('clientes.editar') ? crm.vistaNuevoCliente(nuevo) : param ? fcl.vistaCliente(nuevo, param, sub) : vistaClientes(nuevo));
     else if (ruta === 'hunting' && puede('leads.ver')) await crm.vistaHunting(nuevo);
     else if (ruta === 'contratos' && puede('contratos.ver')) await (param === 'nuevo' ? ctr.vistaNuevoContrato(nuevo, sub) : param ? ctr.vistaContrato(nuevo, param) : ctr.vistaContratos(nuevo));
@@ -1497,6 +1469,7 @@ async function navegar() {
     else if (ruta === 'tickets' && puede('tickets.ver')) {
       if (param === 'nuevo' && puede('tickets.crear')) await vistaNuevoTicket(nuevo, sub);
       else if (param && sub === 'cierre') await vistaCierre(nuevo, param);
+      else if (['activos', 'mios', 'sin', 'vencidos', 'cerrados'].includes(param)) { Object.assign(recordar('tickets', { q: '' }), { vista: param, pagina: 1 }); await vistaTickets(nuevo); }
       else if (param) await vistaTicket(nuevo, param);
       else await vistaTickets(nuevo);
     } else if (ruta === 'equipos' && puede('equipos.ver')) {
@@ -1545,17 +1518,21 @@ async function navegar() {
     vaciar(nuevo).append(falla());
   }
   if (yo !== turno || !estado.me) return; // mientras cargaba se abrió otra pantalla
-  const pantalla = `${ruta}/${param ?? ''}`; const misma = pantalla === pantallaPrevia; pantallaPrevia = pantalla;
+  const pantalla = `${ruta}/${param ?? ''}`; const previa = pantallaPrevia ?? ''; const misma = pantalla === previa; pantallaPrevia = pantalla;
+  // Entrar a un indicador del tablero, o volver, agranda o achica la misma caja. Al volver, el tablero queda donde estaba.
+  const tema = ruta === 'inicio' && (param || previa.startsWith('inicio/') && previa.slice(7)); const cajaDe = (n) => (tema ? n.querySelector(`[data-zoom="${CSS.escape(tema)}"]`) : null); const caja = cajaDe(destino); const cajaNueva = cajaDe(nuevo); const zoom = caja && cajaNueva && !misma;
+  if (zoom && param) estado.alturaTablero = window.scrollY;
   const titulo = nuevo.querySelector('h1'); const secciones = pantallasDelGrupo(lugar, param);
   const mostrar = () => {
     vaciar(destino).append(...(secciones ? [secciones] : []), ...nuevo.childNodes);
     destino.removeAttribute('aria-busy');
     if (secciones) secciones.scrollLeft = (secciones.querySelector('[aria-current]')?.offsetLeft ?? 0) - secciones.offsetLeft - 40; // en el celular, que se vea la pestaña activa
     const ficha = destino.querySelector('.pestanas-ficha'); const activa = ficha?.querySelector('.activa'); if (activa) ficha.scrollLeft = activa.offsetLeft - ficha.offsetLeft - 40;
-    if (!misma) window.scrollTo(0, 0); // al guardar algo en la misma pantalla, queda donde estaba
+    if (!misma) window.scrollTo(0, zoom && !param ? estado.alturaTablero ?? 0 : 0); // al guardar algo en la misma pantalla, queda donde estaba
   };
   document.title = titulo ? `${titulo.textContent} · JustPrint` : 'JustPrint ERP';
   if (misma) { mostrar(); return; }
+  if (zoom) { const soltar = () => { cajaNueva.style.viewTransitionName = ''; }; caja.style.viewTransitionName = 'zoom'; transicion(() => { mostrar(); cajaNueva.style.viewTransitionName = 'zoom'; setTimeout(soltar, 700); }); return; }
   const viaja = desde?.isConnected && titulo;
   if (viaja) desde.style.viewTransitionName = 'titulo';
   transicion(() => { mostrar(); if (viaja) { titulo.style.viewTransitionName = 'titulo'; setTimeout(() => { titulo.style.viewTransitionName = ''; }, 700); } });

@@ -1,10 +1,11 @@
 // Costos: detalle de lo que costó prestar el servicio. Una pantalla general (por período, agrupable por cliente o tipo)
 // y la misma tabla filtrada dentro de la ficha de cada cliente.
 export function crearCostos(U) {
-  const { h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon, aviso } = U;
+  const { h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon, aviso, graficos } = U;
   const usd2 = (n) => `USD ${Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const mesActual = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7);
   const mesesAtras = (n) => { const [a, m] = mesActual().split('-').map(Number); const d = new Date(Date.UTC(a, m - 1 - n, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const siguiente = (p) => { const [a, m] = p.split('-').map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`; };
   const monto = (c) => (c.moneda === 'ARS' ? `$ ${Number(c.importe).toLocaleString('es-AR', { maximumFractionDigits: 0 })}` : usd2(c.importe));
 
   const ERR = {
@@ -91,7 +92,7 @@ export function crearCostos(U) {
     const m = new Map();
     for (const f of filas) { const k = clave(f); if (!m.has(k)) m.set(k, []); m.get(k).push(f); }
     const lista = [...m.entries()].map(([k, fs]) => ({ k, fs, total: fs.reduce((s, x) => s + x.importe_usd, 0) })).sort(ordenar);
-    return lista.map((g, i) => h('details', { class: 'tarjeta', open: i === 0 || lista.length <= 3 || undefined, style: 'margin-top:12px;padding:6px 8px' },
+    return lista.map((g) => h('details', { class: 'tarjeta', open: lista.length === 1 || undefined, style: 'margin-top:12px;padding:6px 8px' },
       h('summary', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:center;cursor:pointer;padding:8px;font-weight:700' }, h('span', null, titulo(g)), h('span', null, h('span', { class: 'apoyo', style: 'font-weight:400' }, `${g.fs.length} ${g.fs.length === 1 ? 'costo' : 'costos'} · `), usd2(g.total))),
       tabla(g.fs, conCliente, recargar)));
   }
@@ -119,6 +120,9 @@ export function crearCostos(U) {
       const mayor = datos.por_cliente[0]; const t = datos.por_tipo[0];
       cuerpo.append(h('div', { class: 'rejilla kpis', style: 'margin:16px 0' }, kpi('Total del período', usd(datos.total_usd), 'USD'), kpi('Costos cargados', String(datos.cantidad)), mayor && kpi('Cliente que más costó', mayor.nombre, usd(mayor.usd)), t && kpi('Tipo principal', t.nombre, usd(t.usd))));
       if (datos.truncado) cuerpo.append(h('div', { class: 'error', role: 'alert' }, 'Hay más de 5.000 costos: se muestran los más recientes. Acotá las fechas para ver todo.'));
+      const meses = []; for (let p = f.desde || datos.por_periodo.at(-1).clave; p <= (f.hasta || datos.por_periodo[0].clave) && meses.length < 36; p = siguiente(p)) meses.push({ periodo: p, usd: datos.por_periodo.find((x) => x.clave === p)?.usd ?? 0 });
+      cuerpo.append(h('div', { class: 'rejilla dos-remito', style: 'margin-bottom:16px' }, h('div', { class: 'tarjeta grafico' }, h('h2', null, 'Por mes, en USD'), graficos.barras(meses, [{ clave: 'usd', nombre: 'Costos (USD)', color: 'var(--serie-3)' }], { etiqueta: 'Costos por mes' })),
+        h('div', { class: 'tarjeta' }, h('h2', null, 'En qué se gastó'), h('ul', { class: 'lista medidas' }, datos.por_tipo.map((x) => h('li', null, h('div', null, h('span', null, x.nombre), h('b', null, usd(x.usd))), h('div', { class: 'barrita' }, h('span', { style: `width:${Math.round((x.usd / t.usd) * 100)}%;background:var(--serie-3)` }))))))));
       const conCliente = true;
       if (f.agrupar === 'ninguno') cuerpo.append(h('div', { class: 'tarjeta', style: 'padding:6px 8px' }, tabla(datos.costos, conCliente, cargar)));
       else if (f.agrupar === 'periodo') cuerpo.append(...grupos(datos.costos, (x) => x.periodo, (g) => nombreMes(g.k), (a, b) => b.k.localeCompare(a.k), conCliente, cargar));
@@ -134,7 +138,7 @@ export function crearCostos(U) {
     desde.addEventListener('change', () => { f.desde = desde.value; cargar(); }); hasta.addEventListener('change', () => { f.hasta = hasta.value; cargar(); });
     tipo.addEventListener('change', () => { f.tipo = tipo.value; cargar(); });
     buscar.addEventListener('input', () => { clearTimeout(tiempo); tiempo = setTimeout(() => { f.q = buscar.value.trim(); cargar(); }, 250); });
-    agregar(destino, [encabezado('Costos', 'Lo que costó prestar el servicio, en USD de referencia. Los remitos de insumos suman solos al cliente.', h('div', { class: 'acciones' }, puede('costos.cargar') && h('button', { class: 'btn btn-principal', type: 'button', onclick: () => formularioCosto({ alGuardar: cargar }) }, '+ Nuevo costo'), excel)),
+    agregar(destino, [encabezado('Costos', 'Lo que cuesta prestar el servicio. Los remitos se suman solos.', h('div', { class: 'acciones' }, puede('costos.cargar') && h('button', { class: 'btn btn-principal', type: 'button', onclick: () => formularioCosto({ alGuardar: cargar }) }, '+ Nuevo costo'), excel)),
       h('div', { class: 'tarjeta herramientas', style: 'display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end' },
         h('label', null, 'Desde ', desde), h('label', null, 'Hasta ', hasta), h('label', null, 'Tipo ', tipo), h('label', null, 'Buscar ', buscar), seg), cuerpo]);
     await cargar();

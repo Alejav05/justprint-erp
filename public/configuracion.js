@@ -1,6 +1,6 @@
 // Configuración del sistema: valores, módulos visibles y permisos por rol. Solo para quien tiene sistema.configurar.
 export function crearConfiguracion(U) {
-  const { h, agregar, vaciar, api, chip, cargando, encabezado, estado } = U;
+  const { h, agregar, vaciar, api, chip, cargando, encabezado, estado, dato } = U;
   const GRUPOS = { clientes: 'Clientes y contactos', contratos: 'Contratos', finanzas: 'Finanzas y cobranzas', servicio: 'Servicio técnico', equipos: 'Equipos', insumos: 'Insumos', analitica: 'Tableros y reportes', sistema: 'Sistema' };
   const ROL = { direccion: 'Dirección', head_comercial: 'Head comercial', comercial: 'Comercial', head_atencion: 'Head atención', atencion: 'Atención', head_tecnico: 'Head técnico', tecnico: 'Técnico', facturacion: 'Facturación' };
   const rolNombre = (n) => ROL[n] ?? n.replaceAll('_', ' ');
@@ -15,7 +15,7 @@ export function crearConfiguracion(U) {
   async function vistaConfiguracion(destino, tab = 'valores') {
     const pestanas = [['valores', 'Valores'], ['modulos', 'Módulos'], ['roles', 'Roles y permisos'], ['importar', 'Importar planilla']];
     const cuerpo = h('div');
-    agregar(destino, [encabezado('Configuración', 'Todo lo que se puede ajustar del sistema, en un solo lugar.'),
+    agregar(destino, [encabezado('Configuración', null),
     h('div', { class: 'pestanas' }, pestanas.map(([k, t]) => h('button', { type: 'button', class: k === tab ? 'activa' : '', onclick: () => { location.hash = `#/configuracion/${k}`; } }, t))), cuerpo]);
     if (tab === 'importar') return importar(cuerpo);
     const [cfg, perm] = await Promise.all([api('/api/admin/config'), tab === 'roles' ? api('/api/admin/permisos') : null]);
@@ -27,27 +27,16 @@ export function crearConfiguracion(U) {
   function valores(dest, cfg) {
     const grupos = new Map();
     for (const i of cfg.items.filter((x) => x.tipo !== 'lista')) grupos.set(i.grupo, [...(grupos.get(i.grupo) ?? []), i]);
-    for (const [g, items] of grupos) {
-      dest.append(h('div', { class: 'tarjeta' }, h('h2', null, g), items.map((i) => {
-        const inp = h('input', { id: `c-${i.clave}`, type: i.tipo === 'entero' ? 'number' : 'text', value: i.valor, min: i.min, max: i.max, maxlength: i.max && i.tipo === 'texto' ? String(i.max) : null });
-        const err = h('span', { class: 'neg', role: 'alert' }); const ok = h('button', { class: 'btn btn-chico btn-principal', type: 'button' }, 'Guardar');
-        ok.addEventListener('click', async () => {
-          err.textContent = ''; ok.disabled = true;
-          try { await api(`/api/admin/config/${i.clave}`, { metodo: 'PUT', cuerpo: { valor: i.tipo === 'entero' ? Number(inp.value) : inp.value } }); aviso('Guardado'); if (i.clave === 'ipc.meses_ajuste') estado.me.config.ipc_meses = Number(inp.value); }
-          catch (e) { err.textContent = msg(e); }
-          ok.disabled = false;
-        });
-        return h('div', { class: 'ajuste' }, h('div', { class: 'ajuste-texto' }, h('label', { for: `c-${i.clave}` }, i.titulo), h('div', { class: 'apoyo' }, i.ayuda)),
-          h('div', { class: 'ajuste-campo' }, inp, i.unidad && h('span', { class: 'apoyo' }, i.unidad), ok), err);
-      })));
-    }
-    dest.append(h('p', { class: 'apoyo' }, 'Quién puede hacer qué se define en Roles y permisos. Los textos de las alertas y a quién le llegan, en Alertas.'));
+    dest.append(h('div', { class: 'rejilla dos-iguales sueltas' }, [...grupos].map(([g, items]) => h('div', { class: 'tarjeta' }, h('h2', null, g), items.map((i) => h('div', { class: 'ajuste-linea' },
+      h('dl', { class: 'datos una', style: 'margin:0' }, dato({ rotulo: i.titulo, valor: i.valor, tipo: i.tipo === 'entero' ? 'numero' : 'texto', min: i.min, max: i.tipo === 'texto' && i.max ? String(i.max) : i.max, requerido: i.tipo === 'entero', mostrar: (v) => (v == null || v === '' ? null : i.unidad ? `${v} ${i.unidad}` : String(v)), mensaje: msg,
+        guardar: async (v) => { await api(`/api/admin/config/${i.clave}`, { metodo: 'PUT', cuerpo: { valor: v ?? '' } }); if (i.clave === 'ipc.meses_ajuste') estado.me.config.ipc_meses = v; } })),
+      h('p', { class: 'apoyo' }, i.ayuda)))))), h('p', { class: 'apoyo' }, 'Tocá un valor para cambiarlo. Los permisos están en Roles y permisos; los avisos, en Alertas.'));
   }
 
   function modulos(dest, cfg) {
     const it = cfg.items.find((x) => x.clave === 'modulos.ocultos'); let ocultos = [...it.valor];
-    dest.append(h('div', { class: 'tarjeta' }, h('h2', null, 'Módulos visibles'), h('p', { class: 'apoyo', style: 'margin-top:-6px' }, 'Un módulo oculto desaparece del menú y deja de responder para todos, incluida Dirección. Los datos no se borran: al volver a mostrarlo, está todo.'),
-      cfg.modulos.map((m) => {
+    dest.append(h('div', { class: 'tarjeta' }, h('h2', null, 'Módulos visibles'), h('p', { class: 'apoyo', style: 'margin-top:-6px' }, 'Ocultar un módulo lo quita para todos, incluida Dirección. Los datos no se borran.'),
+      h('div', { class: 'interruptores' }, cfg.modulos.map((m) => {
         const c = h('input', { type: 'checkbox', id: `m-${m.clave}`, checked: !ocultos.includes(m.clave) });
         c.addEventListener('change', async () => {
           const antes = [...ocultos]; ocultos = c.checked ? ocultos.filter((x) => x !== m.clave) : [...ocultos, m.clave];
@@ -55,25 +44,23 @@ export function crearConfiguracion(U) {
           catch { ocultos = antes; c.checked = !c.checked; aviso('No se pudo guardar'); }
         });
         return h('label', { class: 'interruptor', for: `m-${m.clave}` }, c, h('span', null, m.nombre));
-      }),
+      })),
       h('p', { class: 'apoyo' }, 'Configuración, Usuarios, Alertas y Auditoría no se pueden ocultar. El menú se actualiza al recargar la página.')));
   }
 
   function roles(dest, d) {
     const porModulo = new Map(); for (const p of d.permisos) porModulo.set(p.modulo, [...(porModulo.get(p.modulo) ?? []), p]);
-    const guardar = async (rol, c, clave) => {
+    const guardar = async (rol, c, clave, alGuardar) => {
       const set = new Set(rol.permisos); if (c.checked) set.add(clave); else set.delete(clave);
-      try { await api(`/api/admin/roles/${rol.id}/permisos`, { metodo: 'PUT', cuerpo: { permisos: [...set] } }); rol.permisos = [...set]; aviso(`Guardado para ${rolNombre(rol.nombre)}`); }
+      try { await api(`/api/admin/roles/${rol.id}/permisos`, { metodo: 'PUT', cuerpo: { permisos: [...set] } }); rol.permisos = [...set]; alGuardar(); aviso(`Guardado para ${rolNombre(rol.nombre)}`); }
       catch (e) { c.checked = !c.checked; aviso(msg(e)); }
     };
-    const filas = [];
-    for (const [mod, ps] of porModulo) {
-      filas.push(h('tr', { class: 'grupo-fila' }, h('th', { colspan: String(d.roles.length + 1) }, GRUPOS[mod] ?? mod)));
-      for (const p of ps) filas.push(h('tr', null, h('td', { class: 'perm-desc' }, p.descripcion, h('div', { class: 'apoyo' }, p.clave)),
-        d.roles.map((r) => { const c = h('input', { type: 'checkbox', checked: r.fijo || r.permisos.includes(p.clave), disabled: r.fijo, 'aria-label': `${r.nombre}: ${p.descripcion}` }); if (!r.fijo) c.addEventListener('change', () => guardar(r, c, p.clave)); return h('td', { class: 'celda-check' }, c); })));
-    }
-    dest.append(h('div', { class: 'tarjeta' }, h('p', { class: 'apoyo', style: 'margin:0 0 12px' }, 'Marcá qué puede hacer cada rol. Cada cambio se guarda al instante y queda en Auditoría. Dirección siempre tiene todo. Lo que cada persona ve de clientes y tickets depende además de su área y alcance (lo propio, su equipo o todo), que se define en Usuarios.'),
-      h('div', { class: 'matriz-caja' }, h('table', { class: 'matriz' }, h('thead', null, h('tr', null, h('th', null, 'Permiso'), d.roles.map((r) => h('th', { class: 'celda-check' }, rolNombre(r.nombre), r.fijo && h('div', { class: 'apoyo' }, 'fijo'))))), h('tbody', null, filas)))));
+    const cuantos = (ps, r) => (r.fijo ? 'fijo' : `${ps.filter((p) => r.permisos.includes(p.clave)).length} de ${ps.length}`);
+    dest.append(h('div', { class: 'tarjeta' }, h('p', { class: 'apoyo', style: 'margin:0 0 12px' }, 'Marcá qué puede hacer cada rol. Se guarda al instante y queda en Auditoría. Dirección siempre tiene todo. Lo que cada persona ve de clientes y tickets se define en Usuarios.'),
+      [...porModulo].map(([mod, ps], i) => { const cuentas = d.roles.map((r) => h('div', { class: 'apoyo' }, cuantos(ps, r))); return h('details', { class: 'plegable renglon', open: i === 0 || undefined }, h('summary', null, GRUPOS[mod] ?? mod, ' ', h('span', { class: 'apoyo' }, `${ps.length} ${ps.length === 1 ? 'permiso' : 'permisos'}`)),
+        h('div', { class: 'matriz-caja' }, h('table', { class: 'matriz' }, h('thead', null, h('tr', null, h('th', null, 'Permiso'), d.roles.map((r, k) => h('th', { class: 'celda-check' }, rolNombre(r.nombre), cuentas[k])))),
+          h('tbody', null, ps.map((p) => h('tr', null, h('td', { class: 'perm-desc' }, p.descripcion, h('div', { class: 'apoyo' }, p.clave)),
+            d.roles.map((r, k) => { const c = h('input', { type: 'checkbox', checked: r.fijo || r.permisos.includes(p.clave), disabled: r.fijo, 'aria-label': `${r.nombre}: ${p.descripcion}` }); if (!r.fijo) c.addEventListener('change', () => guardar(r, c, p.clave, () => { cuentas[k].textContent = cuantos(ps, r); })); return h('td', { class: 'celda-check' }, c); }))))))); })));
   }
 
   /** Carga inicial desde la planilla vieja: ensayo primero, después carga. Solo sobre una base sin clientes. */

@@ -24,16 +24,16 @@ export function crearGraficos({ h, columna, mesCorto, fecha }) {
   const num = (n) => Number(n ?? 0).toLocaleString('es-AR');
 
   /** Barras por mes, una al lado de la otra o apiladas. */
-  function barras(serie, series, { etiqueta, entero = false, apilado = false }) {
+  function barras(serie, series, { etiqueta, entero = false, apilado = false, amplio = false }) {
     const movil = window.innerWidth < 600; const datos = movil ? serie.slice(-6) : serie;
-    const W = movil ? 380 : 520; const H = 200; const m = { i: 40, d: 8, s: 10, b: 26 };
+    const W = movil ? 380 : amplio ? 960 : 520; const H = amplio && !movil ? 260 : 200; const m = { i: 40, d: 8, s: 10, b: 26 };
     const max = Math.max(1, ...(apilado ? datos.map((s) => series.reduce((t, k) => t + (s[k.clave] ?? 0), 0)) : datos.flatMap((s) => series.map((k) => s[k.clave] ?? 0))));
     const crudo = max / 4; const pot = 10 ** Math.floor(Math.log10(crudo)); let paso = [1, 2, 2.5, 5, 10].map((f) => f * pot).find((v) => v >= crudo); if (entero) paso = Math.max(1, Math.ceil(paso)); const tope = paso * 4;
     const ancho = (W - m.i - m.d) / datos.length; const alto = (v) => (H - m.s - m.b) * (v / tope); const y = (v) => H - m.b - alto(v);
     const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': etiqueta });
     for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: 'var(--linea)' }), h('text', { x: m.i - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--gris)' }, v >= 1000 ? `${String(v / 1000).replace('.', ',')}k` : v)); }
     datos.forEach((s, i) => {
-      const cx = m.i + i * ancho + ancho / 2; const n = apilado ? 1 : series.length; const bw = Math.min(apilado ? 22 : 16, ancho / (n + 1)); const total = n * bw + (n - 1) * 2; let base = 0;
+      const cx = m.i + i * ancho + ancho / 2; const n = apilado ? 1 : series.length; const bw = Math.min((apilado ? 22 : 16) * (amplio ? 1.6 : 1), ancho / (n + 1)); const total = n * bw + (n - 1) * 2; let base = 0;
       svg.append(columna({ zona: { x: m.i + i * ancho, y: m.s, width: ancho, height: H - m.s - m.b }, orden: i, titulo: `${mesCorto(s.periodo)} ${s.periodo.slice(0, 4)}`, filas: series.map((k) => [k.nombre, num(s[k.clave] ?? 0), k.color]),
         barras: series.map((k, j) => {
           const v = s[k.clave] ?? 0; const y0 = base; if (apilado) base += v; const corte = apilado && y0 > 0 && v > 0 ? 2 : 0; // 2 px de aire entre los tramos apilados
@@ -63,9 +63,9 @@ export function crearGraficos({ h, columna, mesCorto, fecha }) {
   }
 
   /** Doce meses en miniatura, para comparar filas de una lista. El último, que está en curso, queda más claro. */
-  function chispa(serie, { nombre = 'Páginas' } = {}) {
+  function chispa(serie, { nombre = 'Páginas', llenar = false } = {}) {
     const W = 120; const H = 32; const max = Math.max(1, ...serie.map((s) => s.paginas)); const ancho = W / serie.length;
-    return h('svg', { class: 'chispa', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${nombre} por mes` }, serie.map((s, i) => columna({
+    return h('svg', { class: 'chispa', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: llenar ? 'none' : null, role: 'img', 'aria-label': `${nombre} por mes` }, serie.map((s, i) => columna({
       zona: { x: i * ancho, y: 0, width: ancho, height: H }, orden: i, titulo: `${mesCorto(s.periodo)} ${s.periodo.slice(0, 4)}`, filas: [[nombre, num(s.paginas), 'var(--serie-1)']],
       barras: (() => { const alto = s.paginas ? Math.max(2, (H - 2) * (s.paginas / max)) : 1.5; return h('rect', { x: i * ancho + 1, y: H - alto, width: ancho - 2, height: alto, rx: 1.5, fill: s.paginas ? 'var(--serie-1)' : 'var(--borde)', opacity: i === serie.length - 1 ? 0.55 : 1 }); })() })));
   }

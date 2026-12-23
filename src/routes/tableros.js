@@ -3,7 +3,15 @@ import { stockDe } from './insumos.js';
 import { aSql } from '../lib/sla.js';
 import { hoy } from '../lib/fechas.js';
 import { abonosUsd } from '../lib/abonos.js';
-import { kpiSla, estadoSla } from '../lib/servicio.js';
+import { cierreDelMes } from '../lib/cierre.js';
+import { liquidar } from '../lib/liquidacion.js';
+import { estadoAjustes } from '../lib/ajuste_contrato.js';
+import { aplicaEnvio } from '../lib/aviso_factura.js';
+import { cobranza, impresion, porVencer as vencimientos, resultado, servicio, sumarMeses, ventas } from '../lib/direccion.js';
+import { ETAPAS_LEAD } from '../lib/catalogo.js';
+import { nombreTipo } from './costos.js';
+import { evolucionDeClientes } from './evolucion.js';
+import { kpiSla, estadoSla, mesBA } from '../lib/servicio.js';
 import { cargarFeriados, deSql, horasHabiles } from '../lib/sla.js';
 import { usuariosVisibles } from '../lib/contexto.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
@@ -38,8 +46,9 @@ export default async function rutasTableros(app, { db }) {
     const porEstado = await db('clientes').whereNull('deleted_at').groupBy('estado').select('estado').count({ n: '*' });
     const clientes = Object.fromEntries(porEstado.map((f) => [f.estado, Number(f.n)]));
 
-    const facturas = await db('facturas').whereNull('deleted_at').where('estado', '!=', 'anulada')
-      .select('id', 'cliente_id', 'contrato_id', 'periodo', 'estado', 'total', 'neto_usd', 'entidad_facturante_id');
+    const facturas = await db('facturas').whereNull('facturas.deleted_at').where('facturas.estado', '!=', 'anulada')
+      .leftJoin('contratos as ct', 'ct.id', 'facturas.contrato_id')
+      .select('facturas.id', 'facturas.cliente_id', 'facturas.contrato_id', 'facturas.periodo', 'facturas.estado', 'facturas.total', 'facturas.neto_usd', 'facturas.entidad_facturante_id', 'facturas.fecha_emision', 'facturas.vencimiento', 'facturas.plazo_pago_dias', 'ct.plazo_pago_dias as plazo_contrato');
     const aplicado = new Map();
     for (const a of await db('cobro_aplicaciones').select('factura_id').sum({ s: 'importe' }).groupBy('factura_id')) {
       aplicado.set(a.factura_id, Number(a.s));
@@ -49,7 +58,7 @@ export default async function rutasTableros(app, { db }) {
 
     const serie = Object.fromEntries(periodos.map((p) => [p, { periodo: p, facturado: 0, cobrado: 0, sin_comprobante: 0 }]));
     let porCobrar = 0; let porCobrarN = 0; let borradores = 0; let borradoresN = 0;
-    const porCliente = new Map();
+    const porCliente = new Map(); const abiertasF = [];
     for (const f of facturas) {
       const c = clase(f);
       const usd = Number(f.neto_usd ?? 0);
@@ -57,17 +66,18 @@ export default async function rutasTableros(app, { db }) {
       if (serie[f.periodo]) {
         if (c === 'fiscal') { serie[f.periodo].facturado += usd; serie[f.periodo].cobrado += usdCobrado(f); } else serie[f.periodo].sin_comprobante += usd;
       }
-      if (c === 'fiscal' && f.estado !== 'cobrada') { porCobrar += usd - usdCobrado(f); porCobrarN += 1; }
+      if (c === 'fiscal' && f.estado !== 'cobrada') { porCobrar += usd - usdCobrado(f); porCobrarN += 1; abiertasF.push(f); }
       if (c !== 'interno' && periodos.includes(f.periodo)) porCliente.set(f.cliente_id, (porCliente.get(f.cliente_id) ?? 0) + usd);
     }
     const nombres = Object.fromEntries((await db('clientes').select('id', 'razon_social', 'nombre_comercial')).map((c) => [c.id, c.nombre_comercial || c.razon_social]));
-    const topClientes = [...porCliente.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, usd]) => ({ cliente_id: id, cliente: nombres[id], usd: redondear(usd) }));
+    const topClientes = [...porCliente.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, usd]) => ({ cliente_id: id, cliente: nombres[id], usd: redondear(usd) }));
 
     const abonos = await abonosUsd(db);
 
     const tickets = await db('tickets').whereNull('tickets.deleted_at').whereNotIn('tickets.estado', ['resuelto', 'cerrado'])
       .join('clientes', 'clientes.id', 'tickets.cliente_id')
-      .select('tickets.numero', 'tickets.asunto', 'tickets.estado', 'tickets.prioridad', 'tickets.abierto_en', 'clientes.razon_social as cliente')
+      .leftJoin('usuarios as u', 'u.id', 'tickets.asignado_a')
+      .select('tickets.*', 'clientes.razon_social as cliente', 'clientes.nombre_comercial', 'u.nombre as tecnico')
       .orderBy('tickets.abierto_en', 'asc');
     const cerrados30 = await db('tickets').whereNull('deleted_at').whereIn('estado', ['resuelto', 'cerrado'])
       .where('cerrado_en', '>=', new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 19).replace('T', ' ')).count({ n: '*' }).first();
@@ -78,9 +88,25 @@ export default async function rutasTableros(app, { db }) {
     const agotados = catalogo.filter((i) => (stock.get(i.id) ?? 0) <= 0).length;
     const bajos = catalogo.filter((i) => (stock.get(i.id) ?? 0) > 0 && (stock.get(i.id) ?? 0) < i.stock_minimo).length;
 
-    const alertas = [];
-    if (borradoresN) alertas.push({ nivel: 'aviso', texto: `${borradoresN} factura${borradoresN > 1 ? 's' : ''} en borrador sin emitir (USD ${redondear(borradores)})`, destino: '#/facturacion' });
-    if (porCobrarN) alertas.push({ nivel: 'aviso', texto: `${porCobrarN} factura${porCobrarN > 1 ? 's' : ''} emitida${porCobrarN > 1 ? 's' : ''} por cobrar (USD ${redondear(porCobrar)})`, destino: '#/cobranzas' });
+    // Los bloques que piden otro permiso salen solo si la persona lo tiene (un rol propio puede ver el tablero sin ver costos, por ejemplo).
+    const tiene = (p) => req.ctx.permisos.has(p); const nombre = (id) => nombres[id] ?? 'Sin nombre'; const desdeSerie = `${periodos[0]}-01`;
+    const [mesPrevio] = ultimosPeriodos(h, 2); const feriados = await cargarFeriados(db); const ahora = Date.now();
+    const [cierre, costos, sinCosto, aplicaciones, historicos, evolucion, leads, contratos] = await Promise.all([
+      tiene('facturas.emitir') ? cierreDelMes(db, mesPrevio, { hoy: h, liquidar, estadoAjustes, aplicaEnvio }) : null,
+      tiene('costos.ver') ? db('costos').whereNull('deleted_at').where('fecha', '>=', desdeSerie).select('fecha', 'tipo', 'importe_usd', 'cliente_id') : null,
+      tiene('costos.ver') ? db('equipos').whereNull('deleted_at').whereNot('estado', 'baja').whereNull('costo_usd').where((w) => w.whereNull('costo_adquisicion').orWhere('costo_adquisicion', '<=', 0)).count({ n: '*' }).first() : null,
+      db('cobro_aplicaciones as a').join('cobros as c', 'c.id', 'a.cobro_id').join('facturas as f', 'f.id', 'a.factura_id').whereNull('c.deleted_at').where('c.fecha_cobro', '>=', desdeSerie).modify((q) => { if (!todos) q.whereNotNull('f.entidad_facturante_id'); })
+        .select('c.fecha_cobro', 'a.importe', 'f.total', 'f.neto_usd'),
+      db('tickets').whereNull('deleted_at').where((w) => w.where('abierto_en', '>=', aSql(Date.parse(`${desdeSerie}T03:00:00Z`))).orWhere('resuelto_en', '>=', aSql(Date.parse(`${desdeSerie}T03:00:00Z`)))).select('abierto_en', 'resuelto_en', 'sla_medible', 'sla_cumplido'),
+      tiene('contadores.ver') ? evolucionDeClientes(db, null) : null,
+      tiene('leads.ver') ? db('leads').leftJoin('usuarios as u', 'u.id', 'leads.responsable_id').whereNull('leads.deleted_at').whereNotIn('leads.etapa', ['ganado', 'perdido']).select('leads.*', 'u.nombre as responsable') : null,
+      db('contratos').whereNull('deleted_at').where('estado', 'vigente').select('id', 'cliente_id', 'nombre', 'fecha_inicio', 'duracion_meses')]);
+    const marcas = await db('equipos as e').join('modelos_equipo as m', 'm.id', 'e.modelo_id').whereNull('e.deleted_at').where('e.estado', 'instalado').groupBy('m.marca').select('m.marca').count({ n: '*' });
+    const abonoDe = (id) => { const a = abonos.porCliente[id]; return a ? a.abono + (todos ? a.noFacturable : 0) : 0; };
+
+    const enUsd = (n) => `USD ${n.toLocaleString('es-AR', { maximumFractionDigits: 0 })}`; const alertas = [];
+    if (borradoresN) alertas.push({ nivel: 'aviso', texto: `${borradoresN} factura${borradoresN > 1 ? 's' : ''} en borrador sin emitir (${enUsd(borradores)})`, destino: '#/facturacion' });
+    if (porCobrarN) alertas.push({ nivel: 'aviso', texto: `${porCobrarN} factura${porCobrarN > 1 ? 's' : ''} emitida${porCobrarN > 1 ? 's' : ''} por cobrar (${enUsd(porCobrar)})`, destino: '#/cobranzas' });
     if (tickets.length) alertas.push({ nivel: tickets.some((t) => t.prioridad === 'urgente') ? 'malo' : 'info', texto: `${tickets.length} ticket${tickets.length > 1 ? 's' : ''} abierto${tickets.length > 1 ? 's' : ''}`, destino: '#/tickets' });
     if (bajos) alertas.push({ nivel: 'aviso', texto: `${bajos} insumo${bajos > 1 ? 's' : ''} por debajo del stock mínimo`, destino: '#/insumos' });
     if (agotados) alertas.push({ nivel: 'aviso', texto: `${agotados} insumo${agotados > 1 ? 's' : ''} sin stock`, destino: '#/insumos' });
@@ -95,10 +121,18 @@ export default async function rutasTableros(app, { db }) {
       borradores: { usd: redondear(borradores), facturas: borradoresN },
       serie: periodos.map((p) => ({ ...serie[p], facturado: redondear(serie[p].facturado), cobrado: redondear(serie[p].cobrado), sin_comprobante: redondear(serie[p].sin_comprobante) })),
       top_clientes: topClientes,
-      tickets: { abiertos: tickets.length, cerrados_30_dias: Number(cerrados30.n), lista: tickets.slice(0, 5) },
+      tickets: { abiertos: tickets.length, cerrados_30_dias: Number(cerrados30.n), lista: tickets.slice(0, 5).map((t) => ({ id: t.id, numero: t.numero, asunto: t.asunto, estado: t.estado, prioridad: t.prioridad, abierto_en: t.abierto_en, cliente: t.cliente })) },
       sla: await kpiSla(db),
       cotizacion: await ultimaCotizacion(db),
-      equipos: { instalado: equiposPorEstado.instalado ?? 0, deposito: equiposPorEstado.deposito ?? 0, reparacion: equiposPorEstado.reparacion ?? 0 },
+      equipos: { instalado: equiposPorEstado.instalado ?? 0, deposito: equiposPorEstado.deposito ?? 0, reparacion: equiposPorEstado.reparacion ?? 0, marcas: marcas.map((m) => ({ marca: m.marca, n: Number(m.n) })).sort((a, b) => b.n - a.n) },
+      abonos: Object.keys(abonos.porCliente).map((id) => ({ cliente_id: Number(id), cliente: nombre(id), usd: redondear(abonoDe(id)) })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd),
+      por_vencer: vencimientos(contratos, sumarMeses(h, 6)).slice(0, 8).map((c) => ({ id: c.id, cliente: nombre(c.cliente_id), contrato: c.nombre, vence: c.vence, usd: redondear(abonoDe(c.cliente_id)) })),
+      cierre: cierre && { periodo: cierre.periodo, siguiente: cierre.siguiente, contratos: cierre.resumen.contratos, pasos: Object.fromEntries(Object.entries(cierre.pasos).map(([k, p]) => [k, { hechos: p.hechos, total: p.total, faltan: p.items.length, estado: p.estado }])) },
+      resultado: costos && { ...resultado({ periodos, facturas, costos, nombre, tipo: nombreTipo }), equipos_sin_costo: Number(sinCosto.n) },
+      cobranza: cobranza({ periodos, facturas: abiertasF, saldoUsd: (f) => Number(f.neto_usd ?? 0) - usdCobrado(f), aplicaciones, hoy: h, nombre }),
+      servicio: servicio({ periodos, tickets: historicos, abiertos: tickets, vencido: (t) => Boolean(estadoSla(t, feriados, ahora)?.vencido), mes: (x) => mesBA(deSql(x)) }),
+      impresion: evolucion && impresion({ ...evolucion.total, clientes: evolucion.clientes }),
+      ventas: leads && ventas({ etapas: ETAPAS_LEAD, leads, hoy: h }),
       alertas,
     };
   });
