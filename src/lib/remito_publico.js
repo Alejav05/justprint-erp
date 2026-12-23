@@ -66,7 +66,9 @@ export function paginaPublicaRemito(r, { codigo, encuesta } = {}) {
   }
   const c = r.conformidad; const cli = r.cliente; const srv = r.tipo === 'servicio'; const S = r.servicio ?? {};
   const items = r.items.map((i) => `<div class="item"><div class="cant">${esc(i.cantidad)}</div><div><b>${esc(i.descripcion)}</b>${i.detalle ? `<span>${esc(i.detalle)}</span>` : ''}</div></div>`).join('');
-  const conf = c
+  const conf = r.estado === 'anulado'
+    ? '<div class="tarjeta pend"><h2>Anulado</h2><strong>Este remito fue anulado</strong><p class="apoyo">Ya no tiene validez. Ante cualquier duda, escribinos.</p></div>'
+    : c
     ? `<div class="tarjeta ok"><h2>Conformidad</h2><strong>${srv ? 'Servicio conforme' : 'Recibido conforme'}</strong><p class="apoyo" style="font-size:16px;color:var(--navy);margin-top:6px"><b>${esc(c.nombre)}</b>${c.cargo ? ` · ${esc(c.cargo)}` : ''}${c.dni ? ` · DNI ${esc(c.dni)}` : ''}</p>
         ${c.tiene_firma ? `<img class="firma" src="/r/${esc(r.token)}/firma.png" alt="Firma de ${esc(c.nombre)}">` : ''}
         <p class="apoyo">${c.metodo === 'papel' ? 'Firmó el ${esc(r.documento.toLowerCase())} en papel' : 'Firmó en pantalla'} · ${esc(cuando(c.firmado_en))}</p></div>`

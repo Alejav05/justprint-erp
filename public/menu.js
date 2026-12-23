@@ -18,6 +18,7 @@ export const GRUPOS = [
     { ruta: 'contadores', texto: 'Contadores', permiso: 'contadores.ver' }] },
   { clave: 'monitoreo', texto: 'Monitoreo', pantallas: [
     { ruta: 'monitoreo', texto: 'Estado de hoy', permiso: 'monitoreo.ver' },
+    { ruta: 'evolucion', texto: 'Evolución', permiso: 'contadores.ver', modulo: 'contadores' },
     { ruta: 'contadores/otras', texto: 'Impresoras de otros', permiso: 'contadores.ver' },
     { ruta: 'contadores/agentes', texto: 'Toma automática', permiso: 'contadores.ver' }] },
   { clave: 'facturacion', texto: 'Facturación', pantallas: [

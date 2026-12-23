@@ -12,7 +12,9 @@ import { crearEquiposNegocio } from './equipos_negocio.js';
 import { crearDocumentos } from './documentos.js';
 import { crearRemitos } from './remitos.js';
 import { crearPortalAdmin } from './portal_admin.js';
-import { crearColumnas } from './graficos.js';
+import { crearColumnas, crearGraficos } from './graficos.js';
+import { crearEvolucion } from './evolucion.js';
+import { crearFichaEquipo } from './equipo.js';
 import { crearBuscador } from './buscador.js';
 import { crearEdicion } from './editar.js';
 import { crearFichaCliente } from './ficha_cliente.js';
@@ -23,7 +25,7 @@ const estado = { me: null, filtros: {} };
 const recordar = (clave, inicial) => (estado.filtros[clave] ??= { ...inicial });
 
 /* ---------- utilidades ---------- */
-const TAGS_SVG = new Set(['svg', 'path', 'rect', 'g', 'text', 'line', 'title', 'circle', 'polygon']);
+const TAGS_SVG = new Set(['svg', 'path', 'rect', 'g', 'text', 'line', 'title', 'circle', 'polygon', 'polyline']);
 function agregar(el, hijos) {
   for (const c of hijos.flat(Infinity)) {
     if (c == null || c === false) continue;
@@ -108,7 +110,7 @@ Object.assign(ICONOS, {
 });
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.23.2'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.23.3'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const PRONTO = {};
 
 /* ---------- ingreso ---------- */
@@ -257,6 +259,7 @@ const falla = (msg = 'No se pudo cargar esta pantalla.') => h('div', { class: 'v
 const encabezado = (titulo, sub, acciones) => h('div', { class: 'encabezado' }, h('div', null, h('h1', null, titulo), sub && h('p', null, sub)), acciones);
 
 const columna = crearColumnas({ h, vaciar });
+const graficos = crearGraficos({ h, columna, mesCorto, fecha });
 
 function grafico(serieCompleta) {
   const movil = window.innerWidth < 600;
@@ -1251,65 +1254,6 @@ function corregirLectura(l, color, alGuardar) {
   });
 }
 
-async function vistaEquipo(destino, id) {
-  const e = await api(`/api/equipos/${id}`).catch((x) => { if (x.estado === 404) return null; throw x; });
-  if (!e) { destino.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos ese equipo'), h('a', { href: '#/equipos' }, 'Volver a equipos'))); return; }
-  const color = e.tipo === 'color'; const recargar = () => navegar();
-  const costoHueco = h('div');
-  const fila = (k, v) => h('div', null, h('dt', null, k), h('dd', null, v ?? '—'));
-  const corregir = (rotulo, clave, o = {}) => dato({ rotulo, valor: e[clave], editable: e.puede_editar, mensaje: msgError, alCambiar: recargar,
-    guardar: (v) => api(`/api/equipos/${id}`, { metodo: 'PATCH', cuerpo: { [clave]: v } }), ...o });
-  const ult = e.lecturas[0];
-  const lectura = puede('equipos.editar') || puede('tickets.atender') ? (() => { const n = numIn('ln', 'Contador negro'); const c = color ? numIn('lc', 'Contador color') : null;
-    return formularioEnLinea({ titulo: 'Registrar lectura de contadores', campos: [h('div', { class: 'dos-col' }, n, c)], boton: 'Guardar lectura',
-      enviar: () => api(`/api/equipos/${id}/lecturas`, { metodo: 'POST', cuerpo: { contador_negro: Number(n.value), ...(c && c.value !== '' ? { contador_color: Number(c.value) } : {}) } }), alExito: recargar }); })() : null;
-
-  let mover = null; let reemplazo = null;
-  if (e.puede_editar && e.estado !== 'baja') {
-    if (e.estado === 'instalado') {
-      const n = numIn('rn', 'Contador negro'); const c = color ? numIn('rc', 'Contador color') : null;
-      const dest = h('select', { 'aria-label': 'Destino' }, h('option', { value: 'deposito' }, 'Al depósito'), h('option', { value: 'reparacion' }, 'Al taller'));
-      mover = formularioEnLinea({ titulo: 'Retirar del cliente', campos: [dest, h('div', { class: 'dos-col' }, n, c)], boton: 'Retirar equipo',
-        enviar: () => api(`/api/equipos/${id}/mover`, { metodo: 'POST', cuerpo: { accion: 'retirar', destino: dest.value, contador_negro: Number(n.value), ...(c && c.value !== '' ? { contador_color: Number(c.value) } : {}) } }), alExito: recargar });
-      const libres = await api('/api/equipos?estado=deposito&limite=200').then((r) => r.items).catch(() => []);
-      if (libres.length && puede('costos.ver')) {
-        const nuevoSel = h('select', { required: true, 'aria-label': 'Equipo de reemplazo' }, h('option', { value: '' }, 'Elegí un equipo del depósito…'), libres.map((x) => h('option', { value: x.id }, `${x.marca} ${x.modelo} · ${x.numero_serie}`)));
-        const motivo = h('select', { 'aria-label': 'Motivo' }, h('option', { value: 'perdida' }, 'Sin arreglo: se da de baja'), h('option', { value: 'garantia' }, 'En garantía: vuelve al taller'));
-        const rn = numIn('xn', 'Contador que sale'); const rc = color ? numIn('xc', 'Color que sale') : null; const nn = numIn('yn', 'Contador del nuevo'); const nc = color ? numIn('yc', 'Color del nuevo') : null;
-        reemplazo = formularioEnLinea({ titulo: 'Reemplazar por falla', campos: [h('p', { class: 'apoyo' }, 'El contrato no cambia y el cliente no absorbe la falla: sigue con su cuota de equipo y la diferencia la carga la flota.'), nuevoSel, motivo, h('div', { class: 'dos-col' }, rn, rc), h('div', { class: 'dos-col' }, nn, nc)], boton: 'Reemplazar equipo',
-          enviar: () => api(`/api/equipos/${id}/reemplazar`, { metodo: 'POST', cuerpo: { nuevo_equipo_id: Number(nuevoSel.value), motivo: motivo.value, contador_negro: Number(rn.value), ...(rc && rc.value !== '' ? { contador_color: Number(rc.value) } : {}), nuevo_contador_negro: Number(nn.value), ...(nc && nc.value !== '' ? { nuevo_contador_color: Number(nc.value) } : {}) } }), alExito: recargar });
-      }
-    } else {
-      const contratos = await api('/api/equipos-ayuda/contratos');
-      const sel = h('select', { required: true, 'aria-label': 'Contrato' }, h('option', { value: '' }, 'Elegí el cliente y contrato…'), contratos.map((c) => h('option', { value: c.id }, `${c.nombre_comercial || c.razon_social} · ${c.nombre}`)));
-      const sede = h('select', { 'aria-label': 'Sede' }); const n = numIn('in', 'Contador negro inicial'); const c = color ? numIn('ic', 'Contador color inicial') : null;
-      sel.addEventListener('change', () => { vaciar(sede); (contratos.find((x) => x.id === Number(sel.value))?.sedes ?? []).forEach((s) => sede.append(h('option', { value: s.id }, s.nombre))); });
-      mover = formularioEnLinea({ titulo: 'Instalar en un cliente', campos: [sel, sede, h('div', { class: 'dos-col' }, n, c)], boton: 'Instalar equipo',
-        enviar: () => api(`/api/equipos/${id}/mover`, { metodo: 'POST', cuerpo: { accion: 'instalar', contrato_id: Number(sel.value), ...(sede.value ? { sede_id: Number(sede.value) } : {}), contador_negro: Number(n.value), ...(c && c.value !== '' ? { contador_color: Number(c.value) } : {}) } }), alExito: recargar });
-    }
-  }
-  destino.append(h('a', { href: '#/equipos', class: 'apoyo' }, '← Equipos'), encabezado(`${e.marca} ${e.modelo}`, `Serie ${e.numero_serie}`, chipEquipo(e.estado)),
-    h('div', { class: 'rejilla dos-iguales' }, h('div', null,
-      h('div', { class: 'tarjeta' }, h('dl', { class: 'datos', style: 'margin:0' }, e.puede_editar && corregir('Serie', 'numero_serie', { requerido: true, max: 80 }),
-        e.puede_editar && corregir('Modelo', 'modelo_id', { tipo: 'opciones', requerido: true, mostrar: (v) => (v === e.modelo_id ? `${e.marca} ${e.modelo}` : null), opciones: () => api('/api/modelos').then((l) => l.map((m) => [m.id, `${m.marca} ${m.modelo}`])) }),
-        fila('Tipo', color ? 'Color (cuenta negro y color)' : 'Monocromo'),
-        fila('Cliente', e.cliente_id ? h('a', { href: `#/clientes/${e.cliente_id}` }, e.nombre_comercial || e.razon_social) : (e.ubicacion ?? '—')), fila('Sede', e.sede), fila('Contrato', e.contrato),
-        fila('Última lectura', ult ? `${ult.contador_negro}${color ? ` / ${ult.contador_color}` : ''} · ${fecha(ult.fecha)}` : '—'),
-        fila('Páginas entre las dos últimas', e.periodo ? `${e.periodo.negro}${color ? ` negro / ${e.periodo.color} color` : ''}` : '—'), corregir('Fecha de compra', 'fecha_adquisicion', { tipo: 'fecha' })),
-        h('p', { class: 'etiqueta', style: 'margin:14px 0 4px' }, 'Observaciones'), corregir('Observaciones', 'observaciones', { tipo: 'parrafo', max: 2000, bloque: true })),
-      lectura, mover, reemplazo,
-      h('div', { class: 'tarjeta' }, h('h2', null, 'Lecturas de contadores'), e.lecturas.length ? h('table', null, h('tbody', null, e.lecturas.map((l) => h('tr', null, h('td', null, fecha(l.fecha)), h('td', { class: 'num' }, `${l.contador_negro}${color ? ` / ${l.contador_color}` : ''}`), h('td', { class: 'apoyo' }, `${l.origen}${l.usuario ? ` · ${l.usuario}` : ''} · período ${l.periodo ?? String(l.fecha).slice(0, 7)}`), puede('contadores.cargar') && h('td', null, h('button', { class: 'btn-texto', type: 'button', onclick: () => corregirLectura(l, color, recargar) }, 'Corregir fecha')))))) : h('p', { class: 'apoyo' }, 'Todavía no hay lecturas.')),
-      h('div', { class: 'tarjeta' }, h('h2', null, 'Tickets'), e.tickets.length ? h('ul', { class: 'lista' }, e.tickets.map((t) => h('li', null, h('a', { href: `#/tickets/${t.id}` }, `${t.numero} · ${t.asunto}`), chipTicket(t.estado)))) : h('p', { class: 'apoyo' }, 'Sin tickets.'))),
-    h('div', null,
-      costoHueco,
-      h('div', { class: 'tarjeta etiqueta-qr' }, h('h2', null, 'Etiqueta para el equipo'), etiquetaSoporte(e), h('div', { class: 'apoyo', style: 'margin-top:8px' }, 'Autoadhesiva de 90 × 58 mm. El cliente la escanea y le llega a WhatsApp de soporte con el serie ya cargado.'),
-        h('button', { class: 'btn', type: 'button', style: 'margin-top:10px', onclick: () => imprimirEtiquetas() }, 'Imprimir etiqueta')),
-      h('div', { class: 'tarjeta' }, h('h2', null, 'Dónde estuvo'), e.asignaciones.length ? e.asignaciones.map((a) => h('div', { class: `linea ${a.hasta ? '' : 'vigente'}` }, h('b', null, a.nombre_comercial || a.razon_social),
-        h('div', { class: 'apoyo' }, `${fecha(a.desde)} → ${a.hasta ? fecha(a.hasta) : 'hoy'}${a.sede ? ` · ${a.sede}` : ''}`), h('div', { class: 'apoyo' }, `Contador inicial ${a.contador_inicial_negro}${a.contador_final_negro != null ? ` · final ${a.contador_final_negro}` : ''}`)))
-        : h('p', { class: 'apoyo' }, 'Nunca estuvo instalado.'), e.movimientos.map((m) => h('div', { class: 'apoyo' }, `${fecha(m.fecha)} · ${m.motivo ?? 'Movimiento'}${m.usuario ? ` (${m.usuario})` : ''}`))))));
-  eqn.tarjetaCosto(id).then((t) => { if (t) costoHueco.replaceWith(t); }).catch(() => {}); // el hueco ya está en pantalla
-}
-
 async function vistaInsumos(destino) {
   const r = await api('/api/insumos'); const edita = puede('insumos.mover');
   const buscar = h('input', { type: 'search', placeholder: 'Buscar por nombre, código o modelo…', 'aria-label': 'Buscar insumo', autocomplete: 'off' });
@@ -1633,15 +1577,17 @@ const portalAdm = crearPortalAdmin({ h, api, fecha, chip, cargando, cajon: cajon
 const rem = crearRemitos({ h, vaciar, api, fecha, cuando, chip, puede, cargando, encabezado, usd, cajon: cajonLateral, aviso: toast });
 const eqn = crearEquiposNegocio({ h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso: toast, navegar: () => navegar() });
 const cst = crearCostos({ h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
-const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, columna, mesCorto, cajon: cajonLateral, chipTicket });
+const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, graficos, cajon: cajonLateral, chipTicket });
 const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, cajon: cajonLateral });
 const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
 const mon = crearMonitoreo({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, estado });
+const evo = crearEvolucion({ h, vaciar, api, chip, puede, encabezado, fecha, kpiTarjeta, recordar, graficos, paginasPorMes: pcl.paginasPorMes });
+const feq = crearFichaEquipo({ h, vaciar, api, fecha, chip, puede, encabezado, chipEquipo, chipTicket, dato, msgError, navegar: () => navegar(), cajon: cajonLateral, aviso: toast, kpiTarjeta, graficos, paginasPorMes: pcl.paginasPorMes, historia: evo.historia, cambio: evo.cambio, tarjetaCosto: eqn.tarjetaCosto, corregirLectura, etiquetaSoporte, imprimirEtiquetas });
 const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, dato, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });
 const cob = crearCobranzas({ h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto });
 
 const fcl = crearFichaCliente({ h, agregar, vaciar, api, fecha, chip, puede, cargando, falla, encabezado, estado, cajon: cajonLateral, aviso: toast, chipEstado, dato, transicion, navegar: () => navegar(), tarjetaContrato,
-  tablaFacturas: tabFacturas, tablaTickets: ticketsCliente, mod: { crm, pcl, eqn, docs, rem, cst, cob, mon, portalAdm } });
+  tablaFacturas: tabFacturas, tablaTickets: ticketsCliente, mod: { crm, pcl, eqn, docs, rem, cst, cob, mon, evo, portalAdm } });
 
 const buscador = crearBuscador({ h, vaciar, api, estado, puede, icono, chipEstado, chipTicket, fecha, monto, nombreMes });
 
@@ -1661,6 +1607,7 @@ async function navegar() {
     else if (ruta === 'contratos' && puede('contratos.ver')) await (param === 'nuevo' ? ctr.vistaNuevoContrato(nuevo, sub) : param ? ctr.vistaContrato(nuevo, param) : ctr.vistaContratos(nuevo));
     else if (ruta === 'contadores' && puede('contadores.ver')) await cnt.vistaContadores(nuevo, param, sub);
     else if (ruta === 'cotizador' && puede('contratos.ver')) cot.vistaCotizador(nuevo, param);
+    else if (ruta === 'evolucion' && puede('contadores.ver')) await evo.vistaEvolucion(nuevo);
     else if (ruta === 'monitoreo' && puede('monitoreo.ver')) await mon.vistaMonitoreo(nuevo);
     else if (ruta === 'tickets' && puede('tickets.ver')) {
       if (param === 'nuevo' && puede('tickets.crear')) await vistaNuevoTicket(nuevo, sub);
@@ -1673,7 +1620,7 @@ async function navegar() {
       else if (param === 'etiquetas' && sub) await vistaEtiquetas(nuevo, sub);
       else if (param === 'qr' && sub) { const r = await api(`/api/equipos/qr/${encodeURIComponent(sub)}`).catch(() => null); if (r) { location.replace(`#/equipos/${r.id}`); return; } nuevo.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos ese equipo'), h('a', { href: '#/equipos' }, 'Ver equipos'))); }
       else if (param === 'cliente' && sub) await vistaEquipos(nuevo, Number(sub));
-      else if (param) await vistaEquipo(nuevo, param);
+      else if (param) await feq.vistaEquipo(nuevo, param);
       else await vistaEquipos(nuevo);
     } else if (ruta === 'insumos' && puede('insumos.ver')) {
       if (param === 'nuevo' && puede('insumos.mover')) await vistaNuevoInsumo(nuevo);

@@ -5,7 +5,9 @@ import { auditar } from '../lib/audit.js';
 import { clientesVisibles, esArea, puede } from '../lib/contexto.js';
 import { AREA } from '../lib/catalogo.js';
 import { aDia, hoy } from '../lib/fechas.js';
-import { validarLectura } from '../lib/contadores.js';
+import { periodoDeLectura, validarLectura } from '../lib/contadores.js';
+import { episodiosDeError, lineaDeEquipo, nivelesDeToner, normalizarEstado, paginasDeEquipo } from '../lib/historia.js';
+import { ultimosPeriodos } from './cliente_panel.js';
 import { config } from '../config.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
 
@@ -94,21 +96,29 @@ export default async function rutasEquipos(app, { db }) {
   app.get('/api/equipos/:id', { preHandler: ver }, async (req, reply) => {
     const e = await cargarEquipo(req.ctx, { 'equipos.id': Number(req.params.id) });
     if (!e) return error(reply, 404, 'no_encontrado');
-    const [asignaciones, lecturas, tickets, movimientos] = await Promise.all([
+    const haceUnAnio = `${Number(hoy().slice(0, 4)) - 1}${hoy().slice(4)}`;
+    const [asignaciones, lecturas, tickets, movimientos, todasLasLecturas, insumos, estados] = await Promise.all([
       db('asignaciones_equipo as a').join('contratos as c', 'c.id', 'a.contrato_id').join('clientes as cl', 'cl.id', 'c.cliente_id').leftJoin('sedes as s', 's.id', 'a.sede_id')
-        .where('a.equipo_id', e.id).orderBy('a.desde', 'desc').select('a.desde', 'a.hasta', 'a.contador_inicial_negro', 'a.contador_inicial_color', 'a.contador_final_negro', 'a.contador_final_color', 'cl.razon_social', 'cl.nombre_comercial', 's.nombre as sede'),
+        .leftJoin('equipos as re', 're.id', 'a.reemplaza_equipo_id').where('a.equipo_id', e.id).orderBy('a.desde', 'desc').select('re.numero_serie as reemplaza_serie', 'cl.id as cliente_id', 'a.desde', 'a.hasta', 'a.contador_inicial_negro', 'a.contador_inicial_color', 'a.contador_final_negro', 'a.contador_final_color', 'cl.razon_social', 'cl.nombre_comercial', 's.nombre as sede'),
       db('lecturas_contador').leftJoin('usuarios', 'usuarios.id', 'lecturas_contador.usuario_id').where({ equipo_id: e.id }).orderBy('fecha', 'desc').orderBy('lecturas_contador.id', 'desc').limit(24)
         .select('lecturas_contador.id', 'lecturas_contador.fecha', 'lecturas_contador.periodo', 'contador_negro', 'contador_color', 'origen', 'usuarios.nombre as usuario'),
       db('tickets').where({ equipo_id: e.id }).whereNull('deleted_at').orderBy('abierto_en', 'desc').limit(20).select('id', 'numero', 'asunto', 'estado', 'abierto_en'),
       db('movimientos_equipo').leftJoin('ubicaciones as o', 'o.id', 'movimientos_equipo.ubicacion_origen_id').leftJoin('ubicaciones as d', 'd.id', 'movimientos_equipo.ubicacion_destino_id')
         .leftJoin('usuarios', 'usuarios.id', 'movimientos_equipo.usuario_id').where({ equipo_id: e.id }).orderBy('movimientos_equipo.id', 'desc').limit(30)
         .select('movimientos_equipo.fecha', 'movimientos_equipo.motivo', 'o.nombre as origen', 'd.nombre as destino', 'usuarios.nombre as usuario'),
+      db('lecturas_contador').where({ equipo_id: e.id }).orderBy('fecha').orderBy('id'),
+      db('remito_items as i').join('remitos as r', 'r.id', 'i.remito_id').where('i.equipo_id', e.id).whereNotNull('i.insumo_id').whereNull('r.deleted_at').whereNot('r.estado', 'anulado')
+        .orderBy('r.fecha', 'desc').limit(40).select('i.descripcion', 'i.cantidad', 'r.id as remito_id', 'r.numero', 'r.fecha', 'r.tipo as tipo_remito'),
+      puede(req.ctx, 'monitoreo.ver') ? db('estado_equipos').where({ equipo_id: e.id }).where('fecha', '>=', haceUnAnio).orderBy('fecha').select('fecha', 'errores', 'insumos') : [],
     ]);
+    const verTickets = puede(req.ctx, 'tickets.ver'); const estadosDia = estados.map(normalizarEstado);
+    const paginas = paginasDeEquipo(asignaciones.map((a) => ({ ...a, tipo: e.tipo })), todasLasLecturas.map((l) => ({ ...l, fecha: aDia(l.fecha), per: periodoDeLectura(l) })), ultimosPeriodos(hoy(), 12));
+    const linea = lineaDeEquipo({ equipo: e, asignaciones, movimientos, tickets: verTickets ? tickets : [], insumos: puede(req.ctx, 'insumos.ver') ? insumos : [], errores: episodiosDeError(estadosDia) });
     // Páginas del período = diferencia entre las dos últimas lecturas (si hay).
     const [l1, l0] = lecturas;
     const periodo = l1 && l0 ? { negro: l1.contador_negro - l0.contador_negro, color: l1.contador_color - l0.contador_color, desde: l0.fecha, hasta: l1.fecha } : null;
     const { password_hash, costo_adquisicion, ...resto } = e; // el costo del equipo es interno: se pide aparte con permiso de costos
-    return { ...resto, asignaciones, lecturas, tickets, movimientos, periodo, puede_editar: puede(req.ctx, 'equipos.editar') };
+    return { ...resto, asignaciones, lecturas, tickets, movimientos, periodo, paginas, toner: nivelesDeToner(estadosDia.slice(-90)), linea, puede_editar: puede(req.ctx, 'equipos.editar') };
   });
 
   // QR de la etiqueta autoadhesiva del equipo: abre WhatsApp de soporte con el texto y el número de serie ya cargados.

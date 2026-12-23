@@ -35,7 +35,7 @@ export function crearRemitos(U) {
     async function cargar() {
       const p = new URLSearchParams({ limite: '50', tipo: 'entrega' }); if (estado) p.set('estado', estado); if (q) p.set('q', q);
       const r = await api(`/api/remitos?${p}`);
-      vaciar(pills).append(...[['', 'Todos', (r.por_estado.emitido ?? 0) + (r.por_estado.firmado ?? 0)], ['emitido', 'Sin firmar', r.por_estado.emitido ?? 0], ['firmado', 'Firmados', r.por_estado.firmado ?? 0]]
+      vaciar(pills).append(...[['', 'Todos', Object.values(r.por_estado).reduce((t, n) => t + n, 0)], ['emitido', 'Sin firmar', r.por_estado.emitido ?? 0], ['firmado', 'Firmados', r.por_estado.firmado ?? 0], ...(r.por_estado.anulado ? [['anulado', 'Anulados', r.por_estado.anulado]] : [])]
         .map(([k, t, n]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(estado === k), onclick: () => { estado = k; cargar(); } }, `${t} (${n})`)));
       vaciar(lista).append(r.items.length ? h('div', { class: 'tarjeta', style: 'padding:6px 8px' }, h('ul', { class: 'lista' }, r.items.map((x) => filaRemito(x)))) : h('div', { class: 'tarjeta vacio' }, h('b', null, 'No hay remitos para mostrar'), 'Los remitos se generan al entregar insumos o equipos.'));
     }
@@ -229,6 +229,19 @@ export function crearRemitos(U) {
     });
   }
 
+  const ERR_ANULAR = { ya_firmado: 'Ya está firmado: no se puede anular.', remito_anulado: 'Ya estaba anulado.', es_servicio: 'La conformidad de un servicio se corrige desde el ticket.', costo_en_equipo: 'Su costo ya se sumó a un equipo como accesorio. Corregilo ahí antes de anular.' };
+  function anular(r, recargar) {
+    cajon(`Anular el remito ${r.numero}`, (cerrar) => {
+      const motivo = h('input', { type: 'text', required: true, minlength: '3', maxlength: '200', placeholder: 'Por ejemplo: cliente equivocado', 'aria-label': 'Motivo' }); const error = h('div', { class: 'error oculto', role: 'alert' }); const boton = h('button', { class: 'btn btn-peligro', type: 'submit' }, 'Anular remito');
+      const unidades = r.items.filter((i) => i.insumo_id).reduce((t, i) => t + i.cantidad, 0);
+      return h('form', { onsubmit: async (ev) => {
+        ev.preventDefault(); error.classList.add('oculto'); boton.disabled = true;
+        try { await api(`/api/remitos/${r.id}/anular`, { metodo: 'POST', cuerpo: { motivo: motivo.value.trim() } }); cerrar(); aviso('Remito anulado'); recargar(); } catch (e) { if (e.message === 'sesion') return; error.textContent = ERR_ANULAR[e.datos?.error] ?? 'No se pudo anular. Probá de nuevo.'; error.classList.remove('oculto'); boton.disabled = false; }
+      } }, error, h('p', { class: 'apoyo', style: 'margin-top:0' }, unidades ? `Vuelven al stock ${unidades} ${unidades === 1 ? 'unidad' : 'unidades'} y el costo deja de contar para el cliente. El número queda como anulado.` : 'El número queda como anulado.',
+        r.items.some((i) => i.equipo_id && !i.insumo_id) && ' Los equipos no se mueven: si hace falta, retiralos desde su ficha.'), campo('Motivo', motivo), boton);
+    });
+  }
+
   // ---------- el remito ----------
   async function vistaRemito(destino, id) {
     const cuerpo = h('div'); destino.append(cuerpo);
@@ -236,7 +249,7 @@ export function crearRemitos(U) {
       const r = await api(`/api/remitos/${id}`).catch((x) => { if (x.estado === 404) return null; throw x; });
       if (!r) { vaciar(cuerpo).append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos ese remito'))); return; }
       const c = r.conformidad; const cliente = r.cliente.nombre_comercial || r.cliente.razon_social; const srv = r.tipo === 'servicio';
-      const hoja = h('div', { class: 'hoja-remito' },
+      const hoja = h('div', { class: `hoja-remito${r.estado === 'anulado' ? ' anulada' : ''}` },
         h('div', { class: 'hr-cab' }, h('img', { src: '/img/logo-blanco.png', alt: 'JustPrint' }), h('div', { class: 'hr-num' }, h('small', null, r.documento.toUpperCase()), h('b', null, srv ? r.numero : `N° ${r.numero}`), h('span', null, fecha(r.fecha)))),
         h('div', { class: 'hr-cuerpo' }, h('span', { class: 'hr-tipo' }, r.tipo_texto.toUpperCase()),
           h('div', { class: 'hr-partes' }, h('div', null, h('small', null, srv ? 'CLIENTE' : 'ENTREGADO A'), h('b', null, cliente), r.cliente.cuit && h('div', { class: 'apoyo' }, `CUIT ${r.cliente.cuit}`), r.sede && h('div', { class: 'apoyo' }, [r.sede.nombre, r.sede.domicilio, r.sede.localidad].filter(Boolean).join(' · '))),
@@ -251,20 +264,22 @@ export function crearRemitos(U) {
               : h('p', { class: 'apoyo', style: 'margin:6px 0 0' }, 'Todavía sin firmar.'))));
       const acciones = h('div', { class: 'acciones no-imprimir' },
         r.puede_firmar && h('a', { class: 'btn btn-principal', href: rutaDoc(r, '/firmar') }, 'Tomar conformidad en el celular'),
-        h('a', { class: 'btn', href: `/api/remitos/${r.id}/pdf?descargar=1` }, 'Descargar PDF'), h('button', { class: 'btn', type: 'button', onclick: () => abrir(`/api/remitos/${r.id}/pdf`) }, 'Ver / imprimir'));
+        h('a', { class: 'btn', href: `/api/remitos/${r.id}/pdf?descargar=1` }, 'Descargar PDF'), h('button', { class: 'btn', type: 'button', onclick: () => abrir(`/api/remitos/${r.id}/pdf`) }, 'Ver / imprimir'),
+        r.puede_anular && h('button', { class: 'btn', type: 'button', onclick: () => anular(r, pintar) }, 'Anular'));
       const lateral = h('div', null,
-        h('div', { class: 'tarjeta' }, h('h2', null, 'Conformidad'),
+        r.estado === 'anulado' && h('div', { class: 'tarjeta' }, h('h2', null, 'Anulado'), h('p', { style: 'margin:0' }, r.anulacion?.motivo ?? 'Sin motivo cargado.'), r.anulacion?.fecha && h('p', { class: 'apoyo', style: 'margin:4px 0 0' }, [cuando(r.anulacion.fecha), r.anulacion.usuario].filter(Boolean).join(' · '))),
+        (c || r.estado !== 'anulado' || r.ticket) && h('div', { class: 'tarjeta' }, h('h2', null, 'Conformidad'),
           c ? h('div', null, chip('Firmado', 'ok'), h('p', { style: 'margin:8px 0 2px' }, h('b', null, c.nombre)), h('div', { class: 'apoyo' }, `${c.metodo === 'papel' ? 'En papel' : 'En pantalla'} · ${cuando(c.firmado_en)}`),
             r.escaneo && h('a', { class: 'btn', style: 'margin-top:10px', href: `/api/remitos/${r.id}/escaneo`, target: '_blank', rel: 'noopener' }, 'Ver remito firmado (archivo)'))
-          : h('div', null, chip('Sin firmar', 'aviso'), h('p', { class: 'apoyo' }, 'Podés firmarlo en pantalla con el cliente, o imprimirlo, hacerlo firmar a mano y subir la foto o el escaneo.'),
+          : r.estado !== 'anulado' && h('div', null, chip('Sin firmar', 'aviso'), h('p', { class: 'apoyo' }, 'Podés firmarlo en pantalla con el cliente, o imprimirlo, hacerlo firmar a mano y subir la foto o el escaneo.'),
             puede('remitos.crear') && h('button', { class: 'btn', type: 'button', onclick: () => subirPapel(r, pintar) }, 'Ya firmó en papel: subir archivo')),
           r.ticket && h('p', { class: 'apoyo', style: 'margin-bottom:0' }, `Servicio del ticket ${r.ticket.numero}.`)),
         c && panelEncuesta(r),
-        puede('remitos.crear') && panelEnvio(r, pintar),
+        r.estado !== 'anulado' && puede('remitos.crear') && panelEnvio(r, pintar),
         r.envios.length > 0 && h('div', { class: 'tarjeta' }, h('h2', null, 'Envíos'), h('ul', { class: 'lista' }, r.envios.map((e) => h('li', null, h('div', null, h('b', null, e.canal === 'mail' ? 'Mail' : 'WhatsApp'), ` · ${e.destino}`, h('div', { class: 'apoyo' }, `${cuando(e.created_at)}${e.usuario ? ` · ${e.usuario}` : ''}${e.detalle ? ` · ${e.detalle}` : ''}`)),
           chip(e.resultado === 'enviado' ? 'Enviado' : e.resultado === 'manual' ? 'Abierto' : 'Error', e.resultado === 'enviado' ? 'ok' : e.resultado === 'manual' ? 'info' : 'malo'))))));
       vaciar(cuerpo).append(h('a', { href: srv ? '#/conformidades' : '#/remitos', class: 'apoyo no-imprimir' }, srv ? '← Conformidades' : '← Remitos'),
-        encabezado(`${r.documento} ${r.numero}`, `${cliente} · ${fecha(r.fecha)}`, acciones), h('div', { class: 'rejilla dos-remito' }, hoja, lateral));
+        encabezado(h('span', null, `${r.documento} ${r.numero}`, r.estado === 'anulado' && [' ', chip('Anulado', 'malo')]), `${cliente} · ${fecha(r.fecha)}`, acciones), h('div', { class: 'rejilla dos-remito' }, hoja, lateral));
     }
     await pintar();
   }
