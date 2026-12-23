@@ -12,7 +12,7 @@ import { combinarPerfiles } from './perfiles.js';
 import { enParalelo, esIpv4 } from './red.js';
 import { leerEquipo, leerEstado as leerEstadoEquipo } from './snmp.js';
 import { desinstalarTarea, instalarTarea, leerMarcaTarea } from './tarea.js';
-import { enVentana, monitorear, relevar, tomar } from './toma.js';
+import { enVentana, faltantes, mandarDiagnosticos, monitorear, relevar, tomar } from './toma.js';
 import { VERSION } from './version.js';
 
 export const ERP_POR_DEFECTO = 'https://erp.justprint.com.ar';
@@ -116,12 +116,16 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
         const esperados = remoto?.equipos ?? [];
         const deJp = new Set(esperados.map((e) => normalizar(e.serie)));
         const op = { ...cfg.snmp };
+        const leidas = [];
         b.impresoras = await enParalelo(eq, 8, async (e) => {
           const jp = Boolean(e.serie) && deJp.has(normalizar(e.serie));
           const st = jp ? await leerEstadoEquipo(e.ip, op).catch(() => ({})) : {};
-          return { ip: e.ip, marca: e.marca, modelo: e.modelo, serie: e.serie, es_color: e.es_color, de_justprint: jp, total: e.total, toner: nivelToner(st.insumos), errores: st.errores ?? [] };
+          if (jp) leidas.push({ ...e, insumos: st.insumos });
+          return { ip: e.ip, marca: e.marca, modelo: e.modelo, serie: e.serie, es_color: e.es_color, de_justprint: jp, total: e.total, toner: nivelToner(st.insumos), errores: st.errores ?? [], ...(jp ? { faltan: faltantes({ ...e, insumos: st.insumos }) } : {}) };
         });
         b.impresoras.sort((x, y) => Number(y.de_justprint) - Number(x.de_justprint));
+        // A las de JustPrint que no informan todo se les manda el diagnóstico al ERP, en segundo plano.
+        if (remoto && leidas.some((x) => faltantes(x).length)) mandarDiagnosticos(erp(cfg), leidas, op).catch(() => {});
         const vistas = new Set(eq.map((e) => normalizar(e.serie)));
         b.faltan = esperados.filter((e) => !vistas.has(normalizar(e.serie))).map(({ serie, marca, modelo }) => ({ serie, marca, modelo }));
         b.esperados = esperados.length;

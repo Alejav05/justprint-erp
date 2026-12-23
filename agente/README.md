@@ -26,6 +26,12 @@ En el paso *Automático* del asistente hay una opción, **prendida por defecto**
 
 Las páginas por mes salen de los cierres del ERP (`GET /api/agente/v1/resumen`), así coinciden con lo que se factura; el mes en curso va hasta el último estado diario. Arranca solo al iniciar sesión (clave `Run` del usuario) y se apaga desde el menú del ícono o en *Opciones para el técnico*. Al activar, el .exe se copia a `C:\ProgramData\JustPrint\Contadores\` para que la tarea y el ícono sigan andando aunque se borre el que se bajó. A mano: `agente-contadores bandeja`.
 
+## Cuando una impresora no informa el toner o los contadores (desde la versión 1.7.1)
+
+- **Plan B por marca:** si el equipo no da el toner por la Printer-MIB estándar, el agente reintenta la tabla de a una fila y después prueba el bloque propio de Brother (brInfoMaintenance, códigos 6F a 72).
+- **Diagnóstico automático:** a las impresoras de JustPrint que siguen sin toner o sin contadores, el agente les junta los datos crudos (tablas estándar y las de su marca) y los manda al ERP (`POST /api/agente/v1/diagnostico`), una vez por versión. En **Monitoreo** el equipo muestra "Datos incompletos" y el botón **Descargar diagnóstico**, para ajustar el perfil del modelo sin pedirle nada al cliente.
+- **Aviso al instalar:** en el paso *Impresoras* del asistente, cada impresora de JustPrint a la que le falta algo dice "No informa el toner" o "No informa los contadores".
+
 ## Instalación en una Mac (desde la versión 1.7)
 
 Para Mac con procesador **Intel** y macOS 11 o más nuevo (`npm run empaquetar:mac` arma `dist/agente-contadores-mac.zip`). Es el mismo programa: asistente, toma automática, monitoreo diario, ícono y panel.

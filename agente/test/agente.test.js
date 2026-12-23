@@ -9,7 +9,8 @@ const { simularImpresora } = await import('./simulador.js');
 const { leerEquipo } = await import('../src/snmp.js');
 const { detectarMarca, leerBloqueBrother } = await import('../src/perfiles.js');
 const { expandirCidr, redesLocales, direccionesARecorrer } = await import('../src/red.js');
-const { enVentana, tomar } = await import('../src/toma.js');
+const { enVentana, tomar, faltantes, mandarDiagnosticos } = await import('../src/toma.js');
+const { leerEstado: leerEstadoSnmp, tonerBrother } = await import('../src/snmp.js');
 const { leerPendientes } = await import('../src/config.js');
 const { xmlTarea, plistTarea, ETIQUETA_MAC } = await import('../src/tarea.js');
 
@@ -26,6 +27,9 @@ export const IMPRESORAS = {
   '127.0.0.7': { ...STD('Brother NC-8200w', '1.3.6.1.4.1.2435.2.3.9.1', 'Brother MFC-L8650CDW series', 'E7777C1N000111', 8698),
     '1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.10.0': Buffer.from('000104000021fa01010400000e2a020104000013ffffffd0ffffffff', 'hex') },
   // Un equipo que no es impresora: responde SNMP pero no la Printer-MIB.
+  // Brother que no informa la Printer-MIB de insumos, pero sí su bloque de mantenimiento (toner negro al 80%).
+  '127.0.0.8': { ...STD('Brother NC-8300w', '1.3.6.1.4.1.2435.2.3.9.1', 'Brother MFC-L6900DW series', 'U64209F6N229056', 51000),
+    '1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0': Buffer.from('6f010400001f40ffffffff', 'hex') },
   '127.0.0.6': { '1.3.6.1.2.1.1.1.0': 'Switch', '1.3.6.1.2.1.1.2.0': '1.3.6.1.4.1.9.1.1' },
 };
 
@@ -155,4 +159,22 @@ test('color o monocromo: por los colorantes, si no por los insumos y si no por e
   assert.equal(esColor([], [], 1200), true);
   assert.equal(esColor([], [], 0), null);
   assert.equal(esColor([], ['Waste toner box']), false);
+});
+
+test('toner de Brother por su bloque propio cuando no informa la Printer-MIB, y diagnóstico automático al ERP', async () => {
+  assert.deepEqual(tonerBrother(Buffer.from('6f010400001f40710104000003e8', 'hex')).map((x) => [x.color, x.nivel]), [['negro', 80], ['magenta', 10]]);
+  const st = await leerEstadoSnmp('127.0.0.8', op);
+  assert.deepEqual(st.insumos.map((i) => [i.nombre, i.nivel]), [['Toner negro', 80]]);
+  assert.deepEqual(faltantes({ insumos: st.insumos, negro: 1 }), []);
+  assert.deepEqual(faltantes({ insumos: [], total: null, negro: null }), ['sin_toner', 'sin_contadores']);
+  // Sin toner: se manda el diagnóstico una sola vez por versión, y solo de las impresoras de JustPrint.
+  const enviados = [];
+  const erp = { config: async () => ({ equipos: [{ serie: 'E78901A2N345678' }] }), diagnostico: async (d) => { enviados.push(d); return { id: 1 }; } };
+  const datos = [{ ip: '127.0.0.5', serie: 'E78901A2N345678', marca: 'Brother', modelo: 'HL-L5100DN', insumos: [], negro: 4321 }, { ip: '127.0.0.3', serie: '7531LX00ABC', marca: 'Lexmark', insumos: [] }];
+  await mandarDiagnosticos(erp, datos, op);
+  await mandarDiagnosticos(erp, datos, op);
+  assert.equal(enviados.length, 1);
+  assert.deepEqual([enviados[0].serie, enviados[0].motivos], ['E78901A2N345678', ['sin_toner']]);
+  assert.equal(enviados[0].datos['1.3.6.1.2.1.43.5.1.1.17.1'], 'E78901A2N345678');
+  assert.equal(enviados[0].datos['1.3.6.1.2.1.1.1.0'], 'Brother NC-8300h');
 });

@@ -148,7 +148,10 @@ export function crearMonitoreo(U) {
         h('div', { class: 'apoyo' }, e.visto ? `Visto el ${fecha(e.visto)}` : 'El agente todavía no mandó el estado (necesita la versión 1.4)', ` · ${e.tipo === 'color' ? 'Color' : 'Monocromo'}`),
         e.errores.length ? h('div', { style: 'margin-top:6px;display:flex;gap:4px;flex-wrap:wrap' }, e.errores.map((x) => chip(x.texto, ['poco_papel', 'sin_papel', 'bandeja_vacia', 'poco_toner', 'bandeja_salida_casi_llena'].includes(x.clave) ? 'aviso' : 'malo'))) : null,
         e.mensaje ? h('div', { class: 'apoyo', style: 'margin-top:4px' }, `Panel: "${e.mensaje}"`) : null,
-        e.insumos.length ? h('div', { class: 'mon-ins' }, e.insumos.filter((i) => i.tipo !== 'otro' || i.nivel != null).map(barra)) : e.visto ? h('div', { class: 'apoyo', style: 'margin-top:8px' }, 'El equipo no informa sus insumos.') : null,
+        e.insumos.length ? h('div', { class: 'mon-ins' }, e.insumos.filter((i) => i.tipo !== 'otro' || i.nivel != null).map(barra)) : null,
+        e.faltan?.length ? h('div', { class: 'apoyo', style: 'margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap' },
+          chip('Datos incompletos', 'aviso'), `No informa ${e.faltan.map((f) => (f === 'sin_toner' ? 'el toner' : 'los contadores')).join(' ni ')}.`,
+          e.diagnostico ? h('a', { href: `/api/monitoreo/diagnosticos/${e.diagnostico.id}`, download: '' }, 'Descargar diagnóstico') : h('span', null, 'El diagnóstico llega con el agente 1.7 o más nuevo.')) : null,
         minDias != null ? h('div', { class: 'apoyo', style: 'margin-top:6px' }, e.insumos.some((i) => i.bajo) ? chip('Insumo bajo', 'aviso') : null, ` El toner alcanza para unos ${minDias} días`) : null,
         e.ticket ? h('div', { style: 'margin-top:6px' }, h('a', { href: `#/tickets/${e.ticket.id}` }, `Ticket ${e.ticket.numero} abierto`), h('span', { class: 'apoyo' }, ` · ${e.ticket.asunto}`)) : null,
         checkEquipo(c, e));
