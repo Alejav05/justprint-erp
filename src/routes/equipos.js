@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { auditar } from '../lib/audit.js';
 import { clientesVisibles, esArea, puede } from '../lib/contexto.js';
 import { AREA } from '../lib/catalogo.js';
-import { hoy } from '../lib/fechas.js';
+import { aDia, hoy } from '../lib/fechas.js';
 import { validarLectura } from '../lib/contadores.js';
 import { config } from '../config.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
@@ -25,6 +25,8 @@ const nuevoSchema = z.object({
   fecha_adquisicion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   observaciones: z.string().max(2000).optional(),
 });
+
+const codigoDe = (serie) => `JP-${serie.toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
 
 const moverSchema = z.discriminatedUnion('accion', [
   z.object({
@@ -134,11 +136,41 @@ export default async function rutasEquipos(app, { db }) {
     if (!(await db('modelos_equipo').where({ id: d.modelo_id }).first())) return error(reply, 400, 'modelo_invalido');
     if (await db('equipos').where({ numero_serie: d.numero_serie }).first()) return error(reply, 409, 'serie_repetida');
     const id = await db.transaction(async (trx) => {
-      const [nuevo] = await trx('equipos').insert({ ...d, codigo_qr: `JP-${d.numero_serie.toUpperCase().replace(/[^A-Z0-9]/g, '')}`, estado: 'deposito', created_by: req.ctx.id });
+      const [nuevo] = await trx('equipos').insert({ ...d, codigo_qr: codigoDe(d.numero_serie), estado: 'deposito', created_by: req.ctx.id });
       await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'crear', 'equipos', nuevo, null, d);
       return nuevo;
     });
     return reply.code(201).send({ id });
+  });
+
+  /** Corregir los datos de un equipo ya cargado. La historia (contratos, lecturas, movimientos) no se toca. */
+  app.patch('/api/equipos/:id', { preHandler: [auth, requerirPermiso('equipos.editar')] }, async (req, reply) => {
+    const d = nuevoSchema.partial().extend({ fecha_adquisicion: nuevoSchema.shape.fecha_adquisicion.nullable(), observaciones: z.string().trim().max(2000).nullable().optional() }).parse(req.body);
+    const e = await cargarEquipo(req.ctx, { 'equipos.id': Number(req.params.id) });
+    if (!e) return error(reply, 404, 'no_encontrado');
+    const actual = { ...e, fecha_adquisicion: aDia(e.fecha_adquisicion) };
+    const cambios = Object.fromEntries(Object.entries({ ...d, ...('observaciones' in d ? { observaciones: d.observaciones || null } : {}) }).filter(([k, v]) => v !== undefined && v !== (actual[k] ?? null)));
+    if (!Object.keys(cambios).length) return { ok: true };
+    if (cambios.modelo_id) {
+      const m = await db('modelos_equipo').where({ id: cambios.modelo_id }).first();
+      if (!m) return error(reply, 400, 'modelo_invalido');
+      // Pasar de monocromo a color (o al revés) cambiaría cómo se leen y facturan las lecturas que ya tiene.
+      if (m.tipo !== e.tipo && await db('lecturas_contador').where({ equipo_id: e.id }).first()) return error(reply, 409, 'tipo_con_lecturas');
+    }
+    if (cambios.numero_serie) {
+      if (await db('equipos').where({ numero_serie: cambios.numero_serie }).whereNot({ id: e.id }).first()) return error(reply, 409, 'serie_repetida');
+      if (e.codigo_qr === codigoDe(e.numero_serie)) {
+        cambios.codigo_qr = codigoDe(cambios.numero_serie);
+        if (await db('equipos').where({ codigo_qr: cambios.codigo_qr }).whereNot({ id: e.id }).first()) return error(reply, 409, 'serie_repetida');
+      }
+    }
+    // Con el costo cargado, la fecha define la cotización y la amortización: se corrige junto con el costo.
+    if ('fecha_adquisicion' in cambios && e.costo_adquisicion != null) return error(reply, 409, 'fecha_con_costo');
+    await db.transaction(async (trx) => {
+      await trx('equipos').where({ id: e.id }).update({ ...cambios, updated_by: req.ctx.id, updated_at: trx.fn.now() });
+      await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'equipos', e.id, Object.fromEntries(Object.keys(cambios).map((k) => [k, actual[k]])), cambios);
+    });
+    return { ok: true };
   });
 
   /** Lectura de contadores fuera de un cierre de ticket (la toma el técnico en una visita o se carga a mano). */

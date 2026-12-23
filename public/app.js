@@ -14,6 +14,8 @@ import { crearRemitos } from './remitos.js';
 import { crearPortalAdmin } from './portal_admin.js';
 import { crearColumnas } from './graficos.js';
 import { crearBuscador } from './buscador.js';
+import { crearEdicion } from './editar.js';
+import { crearFichaCliente } from './ficha_cliente.js';
 import { crearDe, esFicha, menuDe, ubicar } from './menu.js';
 const raiz = document.getElementById('app');
 const estado = { me: null, filtros: {} };
@@ -49,7 +51,7 @@ function cajonLateral(titulo, cuerpo) {
 }
 
 /** Aviso breve que se va solo. */
-const toast = (t) => { document.querySelector('.aviso-flotante')?.remove(); const el = h('div', { class: 'aviso-flotante', role: 'status' }, t); document.body.append(el); setTimeout(() => el.remove(), 2600); };
+const toast = (t, ms = 2600) => { document.querySelector('.aviso-flotante')?.remove(); const el = h('div', { class: 'aviso-flotante', role: 'status' }, t); document.body.append(el); setTimeout(() => el.remove(), ms); };
 
 const vaciar = (el) => { while (el.firstChild) el.firstChild.remove(); return el; };
 const usd = (n) => `USD ${Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 })}`;
@@ -106,7 +108,7 @@ Object.assign(ICONOS, {
 });
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.23.1'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.23.2'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const PRONTO = {};
 
 /* ---------- ingreso ---------- */
@@ -731,88 +733,6 @@ async function vistaAjustesIpc(destino) {
   if (puede('contratos.editar')) await importar(true); else await cargar();
 }
 
-async function vistaCliente(destino, id, inicial) {
-  const d = await api(`/api/clientes/${id}`).catch((e) => { if (e.estado === 404) return null; throw e; });
-  if (!d) { destino.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos ese cliente'), h('a', { href: '#/clientes' }, 'Volver a clientes'))); return; }
-  const c = d.cliente;
-  const panel = h('div');
-  const pestanas = [['resumen', 'Resumen']];
-  if (puede('importes.ver')) pestanas.push(['negocio', 'Negocio']);
-  if (puede('costos.ver')) pestanas.push(['costos', 'Costos']);
-  if (d.contactos) pestanas.push(['contactos', `Contactos (${d.contactos.length})`]);
-  pestanas.push(['sedes', `Locales (${d.sedes.length})`]);
-  if (puede('equipos.ver')) pestanas.push(['equipos', 'Equipos']);
-  if (d.contratos) pestanas.push(['contratos', `Contratos (${d.contratos.length})`]);
-  if (d.contratos) pestanas.push(['documentos', 'Documentos']);
-  if (puede('portal.gestionar')) pestanas.push(['portal', 'Portal']);
-  if (puede('crm.gestionar')) pestanas.push(['seguimiento', 'Seguimiento']);
-  if (puede('cartera.asignar') || puede('crm.gestionar')) pestanas.push(['cartera', 'Cartera']);
-  const barra = h('div', { class: 'pestanas', role: 'tablist' });
-
-  const fila = (k, v) => h('div', null, h('dt', null, k), h('dd', null, v ?? '—'));
-  let panelHueco = h('div');
-  const vistas = {
-    resumen: () => h('div', null, panelHueco,
-      h('div', { class: 'tarjeta' }, h('h2', null, 'Datos'), h('dl', { class: 'datos', style: 'margin:0' },
-        fila('Razón social', c.razon_social), fila('Nombre comercial', c.nombre_comercial), fila('CUIT', c.cuit), fila('Estado', chipEstado(c.estado)),
-        fila('Responsable', d.responsable ? d.responsable.nombre : chip('Sin asignar', 'aviso')), fila('Alta', fecha(c.fecha_alta)), fila('Rubro', [c.rubro_nombre, c.subrubro_nombre].filter(Boolean).join(' › ') || null), fila('Origen', c.origen),
-        fila('Condición IVA', c.condicion_iva ? { responsable_inscripto: 'Responsable inscripto', monotributo: 'Monotributo', exento: 'Exento', consumidor_final: 'Consumidor final' }[c.condicion_iva] : null), fila('Tamaño', [c.tamano, c.cantidad_empleados ? `${c.cantidad_empleados} empleados` : null].filter(Boolean).join(' · ') || null),
-        fila('Teléfono', c.telefono), fila('Mail', c.email_general), fila('Sitio web', c.sitio_web), fila('Domicilio fiscal', [c.domicilio_fiscal, c.localidad_fiscal, c.provincia].filter(Boolean).join(', ') || null),
-        c.estado === 'inactivo' && fila('Baja', [c.fecha_baja ? fecha(c.fecha_baja) : null, c.motivo_baja].filter(Boolean).join(' · ') || null))),
-      c.notas && h('div', { class: 'tarjeta' }, h('h2', null, 'Notas'), h('p', { style: 'white-space:pre-line;margin:0' }, c.notas))),
-    contactos: () => crm.pestanaContactos(d, () => navegar()),
-    sedes: () => crm.pestanaSedes(d, () => navegar()),
-    portal: () => portalAdm.panel(id),
-    seguimiento: () => h('div', { class: 'tarjeta' }, cargando()),
-    negocio: () => cargando(),
-    equipos: () => cargando(),
-    costos: () => cargando(),
-    documentos: () => h('div', null, docs.panel({ clienteId: id }), puede('insumos.ver') && rem.panelCliente(id)),
-    contratos: () => h('div', null, puede('contratos.editar') && h('div', { class: 'acciones', style: 'margin-bottom:12px' }, h('a', { class: 'btn btn-principal', href: `#/contratos/nuevo/${d.cliente.id}` }, '+ Nuevo contrato')),
-      d.contratos.length ? d.contratos.map((c) => h('div', null, tarjetaContrato(c), h('a', { class: 'apoyo', href: `#/contratos/${c.id}` }, 'Ver ficha del contrato'))) : h('div', { class: 'tarjeta vacio' }, h('b', null, 'Sin contratos'), 'Este cliente todavía no tiene contratos.')),
-    cartera: () => h('div', { class: 'tarjeta' }, cargando()),
-  };
-  async function mostrar(clave) {
-    [...barra.children].forEach((b) => b.classList.toggle('activa', b.dataset.clave === clave));
-    if (clave === 'resumen') panelHueco = h('div');
-    vaciar(panel).append(vistas[clave]());
-    if (clave === 'resumen') pcl.panel(id).then((n) => panelHueco.replaceWith(n));
-    if (clave === 'negocio') await cob.negocioCliente(panel, id);
-    if (clave === 'costos') vaciar(panel).append(await cst.pestanaCostos(id));
-    if (clave === 'equipos') vaciar(panel).append(await eqn.pestanaEquipos(id));
-    if (clave === 'seguimiento') vaciar(panel).append(await crm.pestanaSeguimiento(d));
-    if (clave === 'cartera') {
-      const [r, eq] = await Promise.all([api(`/api/cartera/${id}/historial`).catch(() => null), puede('cartera.asignar') ? api('/api/equipo-comercial').catch(() => ({ items: [] })) : { items: [] }]);
-      const actual = r?.historial?.find((x) => !x.hasta);
-      const asignar = puede('cartera.asignar') && (() => {
-        const sel = h('select', { id: 'cart-resp', 'aria-label': 'Responsable' }, h('option', { value: '' }, 'Elegí una persona'), ...eq.items.filter((u) => u.id !== actual?.usuario_id).map((u) => h('option', { value: u.id }, u.nombre)));
-        const motivo = h('input', { id: 'cart-mot', type: 'text', maxlength: '255', placeholder: 'Opcional', 'aria-label': 'Motivo' });
-        const msg = h('div', { class: 'error oculto', role: 'alert' }); const ok = h('button', { class: 'btn btn-principal', type: 'button' }, actual ? 'Reasignar' : 'Asignar');
-        ok.addEventListener('click', async () => {
-          msg.classList.add('oculto'); if (!sel.value) { msg.textContent = 'Elegí a quién asignar la cuenta.'; msg.classList.remove('oculto'); return; }
-          ok.disabled = true;
-          try { await api('/api/cartera/asignar', { metodo: 'POST', cuerpo: { cliente_id: Number(id), usuario_id: Number(sel.value), motivo: motivo.value.trim() || undefined } }); toast('Responsable actualizado'); navegar(); }
-          catch (e) { if (e.message === 'sesion') return; msg.textContent = { destino_invalido: 'Esa persona no puede tener cuentas a cargo.', sin_permiso: 'No podés asignar a esa persona.', ya_asignada: 'Esa persona ya es la responsable.' }[e.datos?.error] ?? 'No se pudo asignar.'; msg.classList.remove('oculto'); ok.disabled = false; }
-        });
-        return h('div', { class: 'tarjeta' }, h('h2', null, actual ? 'Cambiar responsable' : 'Asignar responsable'),
-          h('p', { class: 'apoyo' }, actual ? `Hoy la lleva ${actual.usuario}. El cambio queda en el historial.` : 'Esta cuenta no tiene responsable. Elegí quién la lleva.'),
-          eq.items.length ? h('div', { class: 'dos-col' }, h('div', { class: 'campo' }, h('label', { for: 'cart-resp' }, 'Responsable'), sel), h('div', { class: 'campo' }, h('label', { for: 'cart-mot' }, 'Motivo'), motivo)) : h('p', { class: 'apoyo' }, 'Todavía no hay personas del área Comercial cargadas. Creá el usuario en Usuarios y asignale el área Comercial.'),
-          msg, eq.items.length ? h('div', { class: 'acciones' }, ok) : null);
-      })();
-      vaciar(panel).append(...(asignar ? [asignar] : []), h('div', { class: 'tarjeta' }, h('h2', null, 'Historial de responsables'),
-        r?.historial?.length ? r.historial.map((x) => h('div', { class: `linea ${x.hasta ? '' : 'vigente'}` }, h('b', null, x.usuario),
-          h('div', { class: 'apoyo' }, `${fecha(x.desde)} → ${x.hasta ? fecha(x.hasta) : 'hoy'}`), x.motivo && h('div', { class: 'apoyo' }, x.motivo)))
-          : h('p', { class: 'apoyo' }, 'Esta cuenta todavía no tuvo responsable asignado.')));
-    }
-  }
-  pestanas.forEach(([clave, texto]) => barra.append(h('button', { type: 'button', role: 'tab', 'data-clave': clave, onclick: () => { history.replaceState(null, '', `#/clientes/${id}${clave === 'resumen' ? '' : `/${clave}`}`); return mostrar(clave); } }, texto))); // la pestaña queda en la dirección: volver o guardar no la pierde
-  destino.append(h('a', { href: '#/clientes', class: 'apoyo' }, '← Clientes'),
-    encabezado(c.nombre_comercial || c.razon_social, c.nombre_comercial && c.nombre_comercial !== c.razon_social ? c.razon_social : null, h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, chipEstado(c.estado),
-      pcl.botonExcel(id), puede('clientes.editar') && h('button', { class: 'btn', type: 'button', onclick: () => cajonLateral('Editar datos del cliente', (x) => { const caja = h('div', null, cargando()); crm.formCliente(d, x, () => navegar()).then((f) => vaciar(caja).append(f)); return caja; }) }, 'Editar datos'))), barra, panel);
-  await mostrar(pestanas.some(([k]) => k === inicial) ? inicial : 'resumen');
-}
-
-
 async function vistaAuditoria(destino) {
   const r = await api('/api/auditoria');
   destino.append(encabezado('Auditoría', 'Quién cambió qué y cuándo'),
@@ -835,6 +755,8 @@ const ESTADO_TICKET = {
   abierto: ['Abierto', 'info'], asignado: ['Asignado', 'info'], en_curso: ['En curso', 'ok'], esperando_cliente: ['Esperando al cliente', 'aviso'],
   resuelto: ['Resuelto · falta conformidad', 'aviso'], cerrado: ['Cerrado', 'mudo'],
 };
+const TIPOS_TICKET = [['soporte', 'Soporte técnico'], ['insumos', 'Pedido de insumos'], ['instalacion', 'Instalación'], ['retiro', 'Retiro'], ['otro', 'Otro']];
+const PRIORIDADES = [['baja', 'Baja'], ['normal', 'Normal'], ['alta', 'Alta'], ['urgente', 'Urgente']];
 const PRIORIDAD = { urgente: 'malo', alta: 'aviso', normal: 'mudo', baja: 'mudo' };
 const chipTicket = (e) => chip(...(ESTADO_TICKET[e] ?? [e, 'mudo']));
 const cuando = (s) => { if (!s) return '—'; const d = new Date(`${String(s).replace(' ', 'T')}Z`); return d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
@@ -868,6 +790,33 @@ function bloqueSla(k, titulo = 'SLA de resolución') {
       (a.muestra_chica || k.anterior.muestra_chica) && !sin ? ' Con pocos tickets los promedios se mueven mucho: tomalos como referencia.' : ''));
 }
 
+const tablaTickets = (items, conCliente = true) => h('div', { class: 'tarjeta', style: 'padding:6px 8px' }, h('table', { class: 'tarjetas' },
+  h('thead', null, h('tr', null, ['Ticket', conCliente && 'Cliente', 'Estado', 'Técnico', 'SLA'].filter(Boolean).map((t) => h('th', null, t)))),
+  h('tbody', null, items.map((t) => h('tr', filaClic(() => { location.hash = `#/tickets/${t.id}`; }),
+    h('td', { 'data-rotulo': 'Ticket' }, h('div', { class: 'nombre-cliente' }, `${t.numero} `, t.prioridad !== 'normal' && chip(t.prioridad, PRIORIDAD[t.prioridad])), h('div', { class: 'apoyo' }, t.asunto, !conCliente && ` · ${fecha(t.abierto_en)}`)),
+    conCliente && h('td', { 'data-rotulo': 'Cliente' }, t.nombre_comercial || t.cliente),
+    h('td', { 'data-rotulo': 'Estado' }, chipTicket(t.estado)),
+    h('td', { 'data-rotulo': 'Técnico' }, t.tecnico ?? chip('Sin asignar', 'aviso'), t.visita_en && h('div', { class: 'apoyo' }, `Visita ${cuando(t.visita_en)}`)),
+    h('td', { 'data-rotulo': 'SLA' }, chipSla(t.sla) ?? (t.sla_cumplido == null ? '—' : t.sla_cumplido ? chip('Cumplido', 'ok') : chip('Fuera de SLA', 'malo'))))))));
+
+/** Todos los tickets de un cliente, para su ficha. */
+async function ticketsCliente(destino, clienteId) {
+  const f = { vista: '', pagina: 1 }; const zona = h('div'); const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Estado', style: 'margin:0' });
+  async function cargar() {
+    vaciar(seg).append(...[['', 'Todos'], ['activos', 'Activos'], ['terminados', 'Resueltos y cerrados']].map(([k, t]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(f.vista === k), onclick: () => { f.vista = k; f.pagina = 1; cargar(); } }, t)));
+    const pedida = f.vista; const p = new URLSearchParams({ cliente: clienteId, pagina: f.pagina, limite: 25 }); if (f.vista) p.set('estado', f.vista);
+    const r = await api(`/api/tickets?${p}`).catch((e) => { if (e.message === 'sesion') throw e; return null; });
+    if (pedida !== f.vista) return;
+    if (!r) { vaciar(zona).append(falla()); return; }
+    const paginas = Math.max(1, Math.ceil(r.total / 25));
+    agregar(vaciar(zona), [r.items.length ? tablaTickets(r.items, false) : h('div', { class: 'tarjeta vacio' }, h('b', null, f.vista ? 'No hay tickets en ese estado' : 'Todavía no hay tickets')),
+      paginas > 1 && h('div', { class: 'paginacion' }, h('span', { class: 'apoyo' }, `${r.total} tickets · página ${f.pagina} de ${paginas}`), h('div', { style: 'display:flex;gap:8px' },
+        h('button', { class: 'btn', type: 'button', disabled: f.pagina <= 1, onclick: () => { f.pagina -= 1; cargar(); } }, 'Anterior'), h('button', { class: 'btn', type: 'button', disabled: f.pagina >= paginas, onclick: () => { f.pagina += 1; cargar(); } }, 'Siguiente')))]);
+  }
+  destino.append(h('div', { style: 'display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px' }, seg, puede('tickets.crear') && h('a', { class: 'btn btn-principal', href: `#/tickets/nuevo/${clienteId}` }, '+ Nuevo ticket')), zona);
+  await cargar();
+}
+
 async function vistaTickets(destino) {
   const f = recordar('tickets', { vista: puede('tickets.atender') && !puede('tickets.asignar') ? 'mios' : 'activos', q: '', pagina: 1 });
   const cuerpo = h('div');
@@ -893,14 +842,7 @@ async function vistaTickets(destino) {
       const { items } = r;
       vaciar(cuerpo);
       if (!items.length) { cuerpo.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No hay tickets en esta vista'), 'Cuando haya, van a aparecer acá.')); return; }
-      cuerpo.append(h('div', { class: 'tarjeta', style: 'padding:6px 8px' }, h('table', { class: 'tarjetas' },
-        h('thead', null, h('tr', null, ['Ticket', 'Cliente', 'Estado', 'Técnico', 'SLA'].map((t) => h('th', null, t)))),
-        h('tbody', null, items.map((t) => h('tr', { class: 'fila', tabindex: '0', onclick: () => { location.hash = `#/tickets/${t.id}`; }, onkeydown: (e) => { if (e.key === 'Enter') location.hash = `#/tickets/${t.id}`; } },
-          h('td', { 'data-rotulo': 'Ticket' }, h('div', { class: 'nombre-cliente' }, `${t.numero} `, t.prioridad !== 'normal' && chip(t.prioridad, PRIORIDAD[t.prioridad])), h('div', { class: 'apoyo' }, t.asunto)),
-          h('td', { 'data-rotulo': 'Cliente' }, t.nombre_comercial || t.cliente),
-          h('td', { 'data-rotulo': 'Estado' }, chipTicket(t.estado)),
-          h('td', { 'data-rotulo': 'Técnico' }, t.tecnico ?? chip('Sin asignar', 'aviso'), t.visita_en && h('div', { class: 'apoyo' }, `Visita ${cuando(t.visita_en)}`)),
-          h('td', { 'data-rotulo': 'SLA' }, chipSla(t.sla) ?? (t.sla_cumplido == null ? '—' : t.sla_cumplido ? chip('Cumplido', 'ok') : chip('Fuera de SLA', 'malo')))))))));
+      cuerpo.append(tablaTickets(items));
       const paginas = Math.max(1, Math.ceil(r.total / 25));
       if (paginas > 1) cuerpo.append(h('div', { class: 'paginacion' }, h('span', { class: 'apoyo' }, `${r.total} tickets · página ${r.pagina} de ${paginas}`),
         h('div', { style: 'display:flex;gap:8px' }, h('button', { class: 'btn', disabled: r.pagina <= 1, onclick: () => { f.pagina -= 1; cargar(); } }, 'Anterior'),
@@ -912,17 +854,18 @@ async function vistaTickets(destino) {
   await cargar();
 }
 
-async function vistaNuevoTicket(destino) {
+async function vistaNuevoTicket(destino, clientePrevio) {
   const clientes = (await api('/api/clientes?limite=100')).clientes;
+  if (clientePrevio && !clientes.some((c) => String(c.id) === clientePrevio)) { const x = await api(`/api/clientes/${clientePrevio}`).catch(() => null); if (x) clientes.unshift(x.cliente); }
   const tecnicos = puede('tickets.asignar') ? await api('/api/tickets-ayuda/tecnicos') : [];
   const campo = (rotulo, el, id) => h('div', { class: 'campo' }, h('label', { for: id }, rotulo), el);
-  const cliente = h('select', { id: 'cli', required: true }, h('option', { value: '' }, 'Elegí un cliente…'), clientes.map((c) => h('option', { value: c.id }, c.nombre_comercial || c.razon_social)));
+  const cliente = h('select', { id: 'cli', required: true }, h('option', { value: '' }, 'Elegí un cliente…'), clientes.map((c) => h('option', { value: c.id, selected: String(c.id) === clientePrevio }, c.nombre_comercial || c.razon_social)));
   const sede = h('select', { id: 'sede' }); const equipo = h('select', { id: 'eq' }, h('option', { value: '' }, 'Sin equipo específico'));
   const asunto = h('input', { id: 'as', required: true, maxlength: 200, placeholder: 'Ej.: Atasco de papel en bandeja 2' });
   const desc = h('textarea', { id: 'de', rows: 4, maxlength: 4000 });
   const opciones = (vals, def) => vals.map(([v, t]) => h('option', { value: v, selected: v === def }, t));
-  const tipo = h('select', { id: 'ti' }, opciones([['soporte', 'Soporte técnico'], ['insumos', 'Pedido de insumos'], ['instalacion', 'Instalación'], ['retiro', 'Retiro'], ['otro', 'Otro']], 'soporte'));
-  const prio = h('select', { id: 'pr' }, opciones([['baja', 'Baja'], ['normal', 'Normal'], ['alta', 'Alta'], ['urgente', 'Urgente']], 'normal'));
+  const tipo = h('select', { id: 'ti' }, opciones(TIPOS_TICKET, 'soporte'));
+  const prio = h('select', { id: 'pr' }, opciones(PRIORIDADES, 'normal'));
   const origen = h('select', { id: 'or' }, opciones([['telefono', 'Teléfono'], ['whatsapp', 'WhatsApp'], ['mail', 'Mail'], ['portal', 'Portal'], ['qr', 'QR del equipo'], ['interno', 'Interno']], 'telefono'));
   const tec = h('select', { id: 'te' }, h('option', { value: '' }, 'Asignar después'), tecnicos.map((t) => h('option', { value: t.id }, t.nombre)));
   const error = h('div', { class: 'error oculto', role: 'alert' });
@@ -934,6 +877,7 @@ async function vistaNuevoTicket(destino) {
     a.sedes.forEach((s) => sede.append(h('option', { value: s.id, selected: s.es_principal }, `${s.nombre} · SLA ${s.zona === 'caba' ? '24' : '48'} h`)));
     a.equipos.forEach((e) => equipo.append(h('option', { value: e.id }, `${e.marca} ${e.modelo} · ${e.numero_serie}`)));
   });
+  if (clientePrevio) cliente.dispatchEvent(new Event('change'));
   const form = h('form', { class: 'tarjeta formulario', onsubmit: async (ev) => {
     ev.preventDefault(); error.classList.add('oculto'); boton.disabled = true;
     const cuerpo = { cliente_id: Number(cliente.value), asunto: asunto.value, tipo: tipo.value, prioridad: prio.value, origen: origen.value };
@@ -970,6 +914,10 @@ async function vistaTicket(destino, id) {
   }
   if (t.puede_atender && t.estado === 'resuelto') botones.push(h('button', { class: 'btn', onclick: () => accion('estado', { estado: 'en_curso' }) }, 'Reabrir'));
 
+  let ayudas; const ayuda = () => (ayudas ??= api(`/api/tickets-ayuda/cliente/${t.cliente_id}`));
+  const corregir = (rotulo, clave, o = {}) => dato({ rotulo, valor: t[clave], editable: t.puede_editar, mensaje: msgError, alCambiar: recargar,
+    guardar: (v) => api(`/api/tickets/${id}`, { metodo: 'PATCH', cuerpo: { [clave]: v } }), ...o });
+
   let asignar = null;
   if (puede('tickets.asignar') && abierto) {
     const tecnicos = await api('/api/tickets-ayuda/tecnicos');
@@ -985,14 +933,19 @@ async function vistaTicket(destino, id) {
     h('div', { class: 'apoyo' }, `${cuando(e.created_at)}${e.usuario ? ` · ${e.usuario}` : ''}`), e.comentario && h('div', { style: 'white-space:pre-line' }, e.comentario));
 
   destino.append(h('a', { href: '#/tickets', class: 'apoyo' }, '← Tickets'),
-    encabezado(`${t.numero} · ${t.asunto}`, t.cliente.nombre_comercial || t.cliente.razon_social, h('div', { class: 'acciones' }, ...botones)),
+    encabezado(`${t.numero} · ${t.asunto}`, puede('clientes.ver') ? h('a', { href: `#/clientes/${t.cliente.id}/servicio` }, t.cliente.nombre_comercial || t.cliente.razon_social) : t.cliente.nombre_comercial || t.cliente.razon_social, h('div', { class: 'acciones' }, ...botones)),
     h('div', { class: 'rejilla dos-iguales' },
       h('div', null,
         h('div', { class: 'tarjeta' }, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' }, chipTicket(t.estado), t.prioridad !== 'normal' && chip(t.prioridad, PRIORIDAD[t.prioridad]), chipSla(t.sla)),
-          t.descripcion && h('p', { style: 'white-space:pre-line;margin-top:0' }, t.descripcion),
+          (t.descripcion || t.puede_editar) && h('div', { style: 'margin-bottom:12px' }, corregir('Descripción', 'descripcion', { tipo: 'parrafo', bloque: true })),
           h('dl', { class: 'datos', style: 'margin:0' },
-            ...[['Técnico', t.tecnico?.nombre ?? chip('Sin asignar', 'aviso')], ['Visita', t.visita_en ? cuando(t.visita_en) : '—'], ['Sede', t.sede ? h('span', null, `${t.sede.nombre}${t.sede.domicilio ? ` · ${t.sede.domicilio}` : ''}`) : '—'], ...(t.sede?.indicaciones ? [['Cómo se entra', t.sede.indicaciones]] : []),
-              ['Equipo', t.equipo ? `${t.equipo.marca} ${t.equipo.modelo} · ${t.equipo.numero_serie}` : '—'], ['Abierto', cuando(t.abierto_en)], ['Vence', t.sla_medible ? cuando(t.vence_sla) : 'Sin SLA (migrado)']]
+            t.puede_editar && corregir('Asunto', 'asunto', { requerido: true, max: 200 }),
+            corregir('Tipo', 'tipo', { tipo: 'opciones', opciones: TIPOS_TICKET, requerido: true }), corregir('Prioridad', 'prioridad', { tipo: 'opciones', opciones: PRIORIDADES, requerido: true }),
+            corregir('Sede', 'sede_id', { tipo: 'opciones', requerido: true, opciones: () => ayuda().then((a) => a.sedes.map((x) => [x.id, x.nombre])), mostrar: (v) => (v === t.sede_id && t.sede ? `${t.sede.nombre}${t.sede.domicilio ? ` · ${t.sede.domicilio}` : ''}` : null) }),
+            corregir('Equipo', 'equipo_id', { tipo: 'opciones', opciones: () => ayuda().then((a) => a.equipos.map((x) => [x.id, `${x.marca} ${x.modelo} · ${x.numero_serie}`])), mostrar: (v) => (v === t.equipo_id && t.equipo ? `${t.equipo.marca} ${t.equipo.modelo} · ${t.equipo.numero_serie}` : null) }),
+            corregir('Visita', 'visita_en', { tipo: 'momento', mostrar: (v) => (v ? cuando(String(v).replace(/(\.\d+)?Z$/, '')) : null) }),
+            ...[['Técnico', t.tecnico?.nombre ?? chip('Sin asignar', 'aviso')], ...(t.sede?.indicaciones ? [['Cómo se entra', t.sede.indicaciones]] : []),
+              ...(t.equipo && puede('equipos.ver') ? [['Historia del equipo', h('a', { href: `#/equipos/${t.equipo.id}` }, 'Ver equipo')]] : []), ['Abierto', cuando(t.abierto_en)], ['Vence', t.sla_medible ? cuando(t.vence_sla) : 'Sin SLA']]
               .map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))))),
         t.partes.length > 0 && h('div', { class: 'tarjeta' }, h('h2', null, 'Trabajo realizado'), t.partes.map((p) => h('div', null,
           h('p', { style: 'margin:0 0 4px;white-space:pre-line' }, p.trabajo_realizado), h('div', { class: 'apoyo' }, `${p.tecnico} · ${cuando(p.fin)}`),
@@ -1137,6 +1090,8 @@ const ERRORES = {
   equipo_monocromo: 'Es un equipo monocromo: no lleva contador de color.', contador_negro_requerido: 'Cargá el contador negro.', ya_instalado: 'El equipo ya está instalado.',
   sin_stock: 'No hay stock suficiente.', stock_negativo: 'El stock no puede quedar negativo.', serie_repetida: 'Ya existe un equipo con ese número de serie.', codigo_repetido: 'Ya existe un insumo con ese código.',
   sin_items: 'Agregá al menos un insumo.', equipo_de_baja: 'El equipo está de baja.', retirar_primero: 'Primero hay que retirarlo del cliente.', no_esta_instalado: 'El equipo no está instalado.',
+  sede_invalida: 'Esa sede no es de este cliente.', equipo_invalido: 'Ese equipo no está instalado en este cliente.', ticket_cerrado: 'El ticket ya está cerrado.', sin_permiso: 'No tenés permiso para cambiar esto.',
+  tipo_con_lecturas: 'Ya tiene lecturas cargadas: no puede pasar de monocromo a color ni al revés.', fecha_con_costo: 'El equipo ya tiene costo: corregí la fecha en la tarjeta de costo.',
 };
 const msgError = (e) => ERRORES[e.datos?.error] ?? 'No se pudo guardar. Revisá los datos.';
 const campoF = (rotulo, el, id) => h('div', { class: 'campo' }, h('label', { for: id }, rotulo), el);
@@ -1301,7 +1256,9 @@ async function vistaEquipo(destino, id) {
   if (!e) { destino.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos ese equipo'), h('a', { href: '#/equipos' }, 'Volver a equipos'))); return; }
   const color = e.tipo === 'color'; const recargar = () => navegar();
   const costoHueco = h('div');
-  const dato = (k, v) => h('div', null, h('dt', null, k), h('dd', null, v ?? '—'));
+  const fila = (k, v) => h('div', null, h('dt', null, k), h('dd', null, v ?? '—'));
+  const corregir = (rotulo, clave, o = {}) => dato({ rotulo, valor: e[clave], editable: e.puede_editar, mensaje: msgError, alCambiar: recargar,
+    guardar: (v) => api(`/api/equipos/${id}`, { metodo: 'PATCH', cuerpo: { [clave]: v } }), ...o });
   const ult = e.lecturas[0];
   const lectura = puede('equipos.editar') || puede('tickets.atender') ? (() => { const n = numIn('ln', 'Contador negro'); const c = color ? numIn('lc', 'Contador color') : null;
     return formularioEnLinea({ titulo: 'Registrar lectura de contadores', campos: [h('div', { class: 'dos-col' }, n, c)], boton: 'Guardar lectura',
@@ -1333,10 +1290,13 @@ async function vistaEquipo(destino, id) {
   }
   destino.append(h('a', { href: '#/equipos', class: 'apoyo' }, '← Equipos'), encabezado(`${e.marca} ${e.modelo}`, `Serie ${e.numero_serie}`, chipEquipo(e.estado)),
     h('div', { class: 'rejilla dos-iguales' }, h('div', null,
-      h('div', { class: 'tarjeta' }, h('dl', { class: 'datos', style: 'margin:0' }, dato('Tipo', color ? 'Color (cuenta negro y color)' : 'Monocromo'),
-        dato('Cliente', e.cliente_id ? h('a', { href: `#/clientes/${e.cliente_id}` }, e.nombre_comercial || e.razon_social) : (e.ubicacion ?? '—')), dato('Sede', e.sede), dato('Contrato', e.contrato),
-        dato('Última lectura', ult ? `${ult.contador_negro}${color ? ` / ${ult.contador_color}` : ''} · ${fecha(ult.fecha)}` : '—'),
-        dato('Páginas entre las dos últimas', e.periodo ? `${e.periodo.negro}${color ? ` negro / ${e.periodo.color} color` : ''}` : '—'))),
+      h('div', { class: 'tarjeta' }, h('dl', { class: 'datos', style: 'margin:0' }, e.puede_editar && corregir('Serie', 'numero_serie', { requerido: true, max: 80 }),
+        e.puede_editar && corregir('Modelo', 'modelo_id', { tipo: 'opciones', requerido: true, mostrar: (v) => (v === e.modelo_id ? `${e.marca} ${e.modelo}` : null), opciones: () => api('/api/modelos').then((l) => l.map((m) => [m.id, `${m.marca} ${m.modelo}`])) }),
+        fila('Tipo', color ? 'Color (cuenta negro y color)' : 'Monocromo'),
+        fila('Cliente', e.cliente_id ? h('a', { href: `#/clientes/${e.cliente_id}` }, e.nombre_comercial || e.razon_social) : (e.ubicacion ?? '—')), fila('Sede', e.sede), fila('Contrato', e.contrato),
+        fila('Última lectura', ult ? `${ult.contador_negro}${color ? ` / ${ult.contador_color}` : ''} · ${fecha(ult.fecha)}` : '—'),
+        fila('Páginas entre las dos últimas', e.periodo ? `${e.periodo.negro}${color ? ` negro / ${e.periodo.color} color` : ''}` : '—'), corregir('Fecha de compra', 'fecha_adquisicion', { tipo: 'fecha' })),
+        h('p', { class: 'etiqueta', style: 'margin:14px 0 4px' }, 'Observaciones'), corregir('Observaciones', 'observaciones', { tipo: 'parrafo', max: 2000, bloque: true })),
       lectura, mover, reemplazo,
       h('div', { class: 'tarjeta' }, h('h2', null, 'Lecturas de contadores'), e.lecturas.length ? h('table', null, h('tbody', null, e.lecturas.map((l) => h('tr', null, h('td', null, fecha(l.fecha)), h('td', { class: 'num' }, `${l.contador_negro}${color ? ` / ${l.contador_color}` : ''}`), h('td', { class: 'apoyo' }, `${l.origen}${l.usuario ? ` · ${l.usuario}` : ''} · período ${l.periodo ?? String(l.fecha).slice(0, 7)}`), puede('contadores.cargar') && h('td', null, h('button', { class: 'btn-texto', type: 'button', onclick: () => corregirLectura(l, color, recargar) }, 'Corregir fecha')))))) : h('p', { class: 'apoyo' }, 'Todavía no hay lecturas.')),
       h('div', { class: 'tarjeta' }, h('h2', null, 'Tickets'), e.tickets.length ? h('ul', { class: 'lista' }, e.tickets.map((t) => h('li', null, h('a', { href: `#/tickets/${t.id}` }, `${t.numero} · ${t.asunto}`), chipTicket(t.estado)))) : h('p', { class: 'apoyo' }, 'Sin tickets.'))),
@@ -1380,9 +1340,13 @@ async function vistaInsumo(destino, id) {
   if (!i) { destino.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos ese insumo'), h('a', { href: '#/insumos' }, 'Volver'))); return; }
   const tipo = h('select', { 'aria-label': 'Tipo' }, h('option', { value: 'entrada' }, 'Entrada (compra o devolución)'), h('option', { value: 'ajuste' }, 'Ajuste de inventario (+/−)'));
   const cant = h('input', { type: 'number', step: 1, required: true, placeholder: 'Cantidad', 'aria-label': 'Cantidad' }); const motivo = h('input', { required: true, maxlength: 255, placeholder: 'Motivo', 'aria-label': 'Motivo' });
+  const corregir = (rotulo, clave, o = {}) => dato({ rotulo, valor: i[clave], editable: puede('insumos.mover'), mensaje: msgError, alCambiar: () => navegar(),
+    guardar: (v) => api(`/api/insumos/${id}`, { metodo: 'PATCH', cuerpo: { [clave]: v } }), ...o });
   const MOV = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste' };
   const costoIn = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', value: i.costo_referencia ?? '', placeholder: 'Sin cargar' }); const monedaIn = h('select', null, ['USD', 'ARS'].map((m) => h('option', { value: m, selected: (i.moneda ?? 'USD') === m }, m === 'USD' ? 'Dólares (USD)' : 'Pesos (ARS)')));
   destino.append(h('a', { href: '#/insumos', class: 'apoyo' }, '← Insumos'), encabezado(i.descripcion, i.codigo, chip(`Stock ${i.stock}`, i.stock <= 0 ? 'malo' : i.stock < i.stock_minimo ? 'aviso' : 'ok')),
+    h('div', { class: 'tarjeta', style: 'margin-bottom:16px' }, h('dl', { class: 'datos', style: 'margin:0' }, corregir('Descripción', 'descripcion', { requerido: true, max: 200 }), corregir('Código', 'codigo', { requerido: true, max: 60 }),
+      corregir('Tipo', 'tipo', { max: 40 }), corregir('Stock mínimo', 'stock_minimo', { tipo: 'numero', requerido: true, min: 0 }))),
     puede('insumos.mover') && formularioEnLinea({ titulo: 'Registrar movimiento', campos: [tipo, h('div', { class: 'dos-col' }, cant, motivo)], boton: 'Guardar',
       enviar: () => api(`/api/insumos/${id}/movimientos`, { metodo: 'POST', cuerpo: { tipo: tipo.value, cantidad: Number(cant.value), motivo: motivo.value } }), alExito: () => navegar() }),
     puede('costos.cargar') && formularioEnLinea({ titulo: 'Costo de referencia', campos: [h('p', { class: 'apoyo', style: 'margin:0' }, 'Cada vez que sale este insumo en un remito para un cliente, su costo se suma al negocio de ese cliente.'),
@@ -1487,24 +1451,24 @@ async function tabLiquidacion(dest) {
   await cargar();
 }
 
-async function tabFacturas(dest) {
+async function tabFacturas(dest, cliente = null) {
   const est = h('select', { 'aria-label': 'Estado' }, [['', 'Todas'], ['borrador', 'Borradores'], ['por_cobrar', 'Por cobrar'], ['cobrada', 'Cobradas'], ['anulada', 'Anuladas']].map(([v, t]) => h('option', { value: v }, t)));
   const envf = h('select', { 'aria-label': 'Envío al cliente' }, [['', 'Envío: todas'], ['pendiente', 'Sin enviar al cliente']].map(([v, t]) => h('option', { value: v }, t)));
-  const per = h('input', { type: 'month', 'aria-label': 'Período' }); const q = h('input', { type: 'search', placeholder: 'Cliente o número', 'aria-label': 'Buscar' });
+  const per = h('input', { type: 'month', 'aria-label': 'Período' }); const q = h('input', { type: 'search', placeholder: cliente ? 'Número' : 'Cliente o número', 'aria-label': 'Buscar' });
   const zona = h('div'); let pagina = 1;
   const cargar = async () => {
     vaciar(zona).append(cargando());
-    const p = new URLSearchParams({ pagina }); if (est.value) p.set('estado', est.value); if (envf.value) p.set('envio', envf.value); if (per.value) p.set('periodo', per.value); if (q.value.trim()) p.set('q', q.value.trim());
+    const p = new URLSearchParams({ pagina }); if (cliente) p.set('cliente', cliente); if (est.value) p.set('estado', est.value); if (envf.value) p.set('envio', envf.value); if (per.value) p.set('periodo', per.value); if (q.value.trim()) p.set('q', q.value.trim());
     const r = await api(`/api/facturas?${p}`).catch(() => null);
     if (!r) { vaciar(zona).append(falla()); return; }
     const paginas = Math.max(1, Math.ceil(r.total / 25));
     agregar(vaciar(zona), [r.items.length ? h('div', { class: 'tarjeta', style: 'padding:6px 8px' }, h('table', { class: 'tarjetas' },
-      h('thead', null, h('tr', null, ['Cliente', 'Período', 'Comprobante', 'Total', 'Saldo', 'Estado'].map((t, k) => h('th', { class: k === 3 || k === 4 ? 'num' : '' }, t)))),
+      h('thead', null, h('tr', null, ['Cliente', 'Período', 'Comprobante', 'Total', 'Saldo', 'Estado'].filter((t) => !cliente || t !== 'Cliente').map((t) => h('th', { class: t === 'Total' || t === 'Saldo' ? 'num' : '' }, t)))),
       h('tbody', null, r.items.map((f) => h('tr', filaClic(() => verFactura(f.id)),
-        h('td', { 'data-rotulo': 'Cliente' }, h('div', { class: 'nombre-cliente' }, f.cliente)), h('td', { 'data-rotulo': 'Período' }, nombreMes(f.periodo)),
+        !cliente && h('td', { 'data-rotulo': 'Cliente' }, h('div', { class: 'nombre-cliente' }, f.cliente)), h('td', { 'data-rotulo': 'Período' }, h('span', cliente && { class: 'nombre-cliente' }, nombreMes(f.periodo))),
         h('td', { 'data-rotulo': 'Comprobante' }, f.numero ?? (f.estado === 'borrador' ? '—' : 's/n'), f.tiene_comprobante && [' ', chip('PDF', 'info')], f.fecha_emision && h('div', { class: 'apoyo' }, fecha(f.fecha_emision))),
         h('td', { class: 'num', 'data-rotulo': 'Total' }, monto(f.total, f.moneda)), h('td', { class: 'num', 'data-rotulo': 'Saldo' }, f.estado === 'borrador' || f.estado === 'anulada' ? '—' : monto(f.saldo, f.moneda)),
-        h('td', { 'data-rotulo': 'Estado' }, chipFactura(f), f.envio && h('div', { style: 'margin-top:4px' }, chipEnvio(f.envio)))))))) : h('div', { class: 'tarjeta vacio' }, h('b', null, 'No hay facturas con esos filtros')),
+        h('td', { 'data-rotulo': 'Estado' }, chipFactura(f), f.envio && h('div', { style: 'margin-top:4px' }, chipEnvio(f.envio)))))))) : h('div', { class: 'tarjeta vacio' }, h('b', null, cliente && !est.value && !envf.value && !per.value && !q.value.trim() ? 'Todavía no tiene facturas' : 'No hay facturas con esos filtros')),
     paginas > 1 && h('div', { class: 'acciones', style: 'margin-top:12px;align-items:center' }, h('button', { class: 'btn', type: 'button', disabled: pagina <= 1, onclick: () => { pagina -= 1; cargar(); } }, '← Anterior'),
       h('span', { class: 'apoyo' }, ` Página ${pagina} de ${paginas} `), h('button', { class: 'btn', type: 'button', disabled: pagina >= paginas, onclick: () => { pagina += 1; cargar(); } }, 'Siguiente →'))]);
   };
@@ -1521,7 +1485,7 @@ async function vistaFactura(destino, id) {
   const cli = f.cliente.nombre_comercial || f.cliente.razon_social; const recargar = () => navegar();
   const titulo = f.numero ? `Factura ${f.numero}` : borrador ? 'Borrador de factura' : f.clase === 'interno' ? 'Cuenta sin comprobante' : 'Factura';
   const delItem = (it) => h('button', { type: 'button', class: 'rapido', 'aria-label': 'Quitar renglón', onclick: async () => { await api(`/api/facturas/${f.id}/items/${it.id}`, { metodo: 'DELETE' }); recargar(); } }, '✕');
-  destino.append(h('a', { href: '#/facturacion/facturas', class: 'apoyo no-imprimir' }, '← Facturas'), encabezado(titulo, `${cli} · ${nombreMes(f.periodo)}${f.contrato ? ` · ${f.contrato}` : ''}`, chipFactura(f)),
+  destino.append(h('a', { href: '#/facturacion/facturas', class: 'apoyo no-imprimir' }, '← Facturas'), encabezado(titulo, h('span', null, puede('clientes.ver') ? h('a', { href: `#/clientes/${f.cliente.id}/facturas` }, cli) : cli, ` · ${nombreMes(f.periodo)}${f.contrato ? ` · ${f.contrato}` : ''}`), chipFactura(f)),
     h('div', { class: 'tarjeta' }, h('dl', { class: 'datos' },
       h('div', null, h('dt', null, 'Cliente'), h('dd', null, `${cli}${f.cliente.cuit ? ` · ${f.cliente.cuit}` : ''}`)),
       h('div', null, h('dt', null, 'Emisor'), h('dd', null, f.entidad ? `${f.entidad.razon_social} · ${f.entidad.cuit}` : 'Sin comprobante', edita && !borrador && f.estado !== 'anulada' && (() => {
@@ -1661,6 +1625,7 @@ async function vistaVentaDirecta(destino) {
 }
 
 /* ---------- navegación ---------- */
+const { dato } = crearEdicion({ h, vaciar, aviso: toast, fecha });
 const conf = crearConfiguracion({ h, agregar, vaciar, api, chip, cargando, encabezado, estado });
 const crm = crearCrm({ h, agregar, vaciar, api, usd, fecha, chip, puede, cargando, encabezado, estado, cajon: cajonLateral, aviso: toast, kpiTarjeta });
 const docs = crearDocumentos({ h, vaciar, api, fecha, chip, puede, cargando, cajon: cajonLateral, aviso: toast });
@@ -1671,9 +1636,12 @@ const cst = crearCostos({ h, agregar, vaciar, api, usd, fecha, chip, cargando, e
 const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, columna, mesCorto, cajon: cajonLateral, chipTicket });
 const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, cajon: cajonLateral });
 const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
-const mon = crearMonitoreo({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha });
-const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });
+const mon = crearMonitoreo({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, estado });
+const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, dato, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });
 const cob = crearCobranzas({ h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto });
+
+const fcl = crearFichaCliente({ h, agregar, vaciar, api, fecha, chip, puede, cargando, falla, encabezado, estado, cajon: cajonLateral, aviso: toast, chipEstado, dato, transicion, navegar: () => navegar(), tarjetaContrato,
+  tablaFacturas: tabFacturas, tablaTickets: ticketsCliente, mod: { crm, pcl, eqn, docs, rem, cst, cob, mon, portalAdm } });
 
 const buscador = crearBuscador({ h, vaciar, api, estado, puede, icono, chipEstado, chipTicket, fecha, monto, nombreMes });
 
@@ -1688,14 +1656,14 @@ async function navegar() {
   destino.setAttribute('aria-busy', 'true'); // la pantalla anterior queda atenuada hasta tener la nueva: no hay destello en blanco
   try {
     if (ruta === 'inicio') await vistaInicio(nuevo);
-    else if (ruta === 'clientes' && puede('clientes.ver')) await (param === 'nuevo' && puede('clientes.editar') ? crm.vistaNuevoCliente(nuevo) : param ? vistaCliente(nuevo, param, sub) : vistaClientes(nuevo));
+    else if (ruta === 'clientes' && puede('clientes.ver')) await (param === 'nuevo' && puede('clientes.editar') ? crm.vistaNuevoCliente(nuevo) : param ? fcl.vistaCliente(nuevo, param, sub) : vistaClientes(nuevo));
     else if (ruta === 'hunting' && puede('leads.ver')) await crm.vistaHunting(nuevo);
     else if (ruta === 'contratos' && puede('contratos.ver')) await (param === 'nuevo' ? ctr.vistaNuevoContrato(nuevo, sub) : param ? ctr.vistaContrato(nuevo, param) : ctr.vistaContratos(nuevo));
     else if (ruta === 'contadores' && puede('contadores.ver')) await cnt.vistaContadores(nuevo, param, sub);
     else if (ruta === 'cotizador' && puede('contratos.ver')) cot.vistaCotizador(nuevo, param);
     else if (ruta === 'monitoreo' && puede('monitoreo.ver')) await mon.vistaMonitoreo(nuevo);
     else if (ruta === 'tickets' && puede('tickets.ver')) {
-      if (param === 'nuevo' && puede('tickets.crear')) await vistaNuevoTicket(nuevo);
+      if (param === 'nuevo' && puede('tickets.crear')) await vistaNuevoTicket(nuevo, sub);
       else if (param && sub === 'cierre') await vistaCierre(nuevo, param);
       else if (param) await vistaTicket(nuevo, param);
       else await vistaTickets(nuevo);
@@ -1751,6 +1719,7 @@ async function navegar() {
     vaciar(destino).append(...(secciones ? [secciones] : []), ...nuevo.childNodes);
     destino.removeAttribute('aria-busy');
     if (secciones) secciones.scrollLeft = (secciones.querySelector('[aria-current]')?.offsetLeft ?? 0) - secciones.offsetLeft - 40; // en el celular, que se vea la pestaña activa
+    const ficha = destino.querySelector('.pestanas-ficha'); const activa = ficha?.querySelector('.activa'); if (activa) ficha.scrollLeft = activa.offsetLeft - ficha.offsetLeft - 40;
     if (!misma) window.scrollTo(0, 0); // al guardar algo en la misma pantalla, queda donde estaba
   };
   document.title = titulo ? `${titulo.textContent} · JustPrint` : 'JustPrint ERP';

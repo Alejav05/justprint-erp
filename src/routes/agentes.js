@@ -205,7 +205,11 @@ export default async function rutasAgentes(app, { db }) {
   });
 
   /** Panel de Monitoreo: equipos de JustPrint en clientes con agente, con su último estado. */
-  app.get('/api/monitoreo', { preHandler: [auth, requerirPermiso('monitoreo.ver')] }, async (req) => panelMonitoreo(db, { clientes: await clientesVisibles(db, req.ctx) }));
+  app.get('/api/monitoreo', { preHandler: [auth, requerirPermiso('monitoreo.ver')] }, async (req) => {
+    const { cliente } = z.object({ cliente: z.coerce.number().int().positive().optional() }).parse(req.query);
+    const v = await clientesVisibles(db, req.ctx);
+    return panelMonitoreo(db, { clientes: cliente ? (v === null || v.includes(cliente) ? [cliente] : []) : v });
+  });
   app.get('/api/monitoreo/diagnosticos/:id', { preHandler: [auth, requerirPermiso('monitoreo.ver')] }, async (req, reply) => {
     const x = await db('diagnosticos_equipo').where({ id: Number(req.params.id) || 0 }).first();
     if (!x || !(await puedeVerCliente(db, req.ctx, x.cliente_id))) return reply.code(404).send({ error: 'no_encontrado' });

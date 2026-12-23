@@ -45,6 +45,18 @@ export default async function rutasInsumos(app, { db }) {
     return reply.code(201).send({ id });
   });
 
+  app.patch('/api/insumos/:id', { preHandler: [auth, requerirPermiso('insumos.mover')] }, async (req, reply) => {
+    const d = z.object({ codigo: z.string().trim().min(1).max(60), descripcion: z.string().trim().min(2).max(200), tipo: z.string().trim().max(40).nullable(), stock_minimo: z.number().int().min(0).max(99999) }).partial().parse(req.body);
+    const i = await db('insumos').where({ id: Number(req.params.id) }).whereNull('deleted_at').first();
+    if (!i) return error(reply, 404, 'no_encontrado');
+    const cambios = Object.fromEntries(Object.entries(d).filter(([k, v]) => v !== undefined && v !== i[k]));
+    if (!Object.keys(cambios).length) return { ok: true };
+    if (cambios.codigo && await db('insumos').where({ codigo: cambios.codigo }).whereNot({ id: i.id }).first()) return error(reply, 409, 'codigo_repetido');
+    await db('insumos').where({ id: i.id }).update({ ...cambios, updated_by: req.ctx.id, updated_at: db.fn.now() });
+    await auditar(db, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'insumos', i.id, Object.fromEntries(Object.keys(cambios).map((k) => [k, i[k]])), cambios);
+    return { ok: true };
+  });
+
   /** Costo de referencia de un insumo: es lo que se le carga al cliente como costo cuando sale en un remito. */
   app.patch('/api/insumos/:id/costo', { preHandler: [auth, requerirPermiso('costos.cargar')] }, async (req, reply) => {
     const d = z.object({ costo_referencia: z.number().min(0).max(1e9).nullable(), moneda: z.enum(['USD', 'ARS']) }).parse(req.body);

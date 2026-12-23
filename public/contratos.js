@@ -140,8 +140,9 @@ export function crearContratos(U) {
       editable && c.estado === 'borrador' && h('button', { class: 'btn btn-principal', type: 'button', onclick: async (ev) => { ev.target.disabled = true; try { await api(`/api/contratos/${id}/estado`, { metodo: 'POST', cuerpo: { estado: 'vigente' } }); aviso('Contrato vigente'); recargar(); } catch (e) { aviso(msg(e)); ev.target.disabled = false; } } }, 'Activar contrato'),
       editable && c.estado === 'vigente' && h('button', { class: 'btn', type: 'button', onclick: () => cajon('Cerrar contrato', (x) => formCierre(d, x, recargar)) }, 'Cerrar contrato'));
     const fila = (k, v) => h('div', null, h('dt', null, k), h('dd', null, v ?? '—'));
+    const corregir = (rotulo, clave, o = {}) => U.dato({ rotulo, valor: c[clave], editable, mensaje: msg, alCambiar: recargar, guardar: (v) => api(`/api/contratos/${id}`, { metodo: 'PATCH', cuerpo: { [clave]: v } }), ...o });
     agregar(destino, [h('a', { href: '#/contratos', class: 'apoyo' }, '← Contratos'),
-      encabezado(c.nombre, h('span', null, h('a', { href: `#/clientes/${d.cliente.id}` }, d.cliente.nombre_comercial || d.cliente.razon_social), ` · en ${mon(c.moneda)}`), h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, chipEstado(c.estado), acciones)),
+      encabezado(c.nombre, h('span', null, h('a', { href: `#/clientes/${d.cliente.id}/contratos` }, d.cliente.nombre_comercial || d.cliente.razon_social), ` · en ${mon(c.moneda)}`), h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, chipEstado(c.estado), acciones)),
       h('div', { class: 'rejilla dos' },
         h('div', null,
           h('div', { class: 'tarjeta' }, h('h2', null, c.estado === 'vigente' ? `Listo para facturar: ${listos} de ${d.checklist.length}` : 'Para poder facturar'),
@@ -155,14 +156,16 @@ export function crearContratos(U) {
               h('div', { class: 'apoyo' }, `Incluye ${x.franquicia_negro} en negro y ${x.franquicia_color} en color · excedente ${x.excedente_negro} y ${x.excedente_color} por página`), x.notas && h('div', { class: 'apoyo' }, x.notas))))),
         h('div', null,
           h('div', { class: 'tarjeta' }, h('h2', null, 'Datos'), h('dl', { class: 'datos', style: 'margin:0;grid-template-columns:1fr' },
-            fila('Cliente', h('a', { href: `#/clientes/${d.cliente.id}` }, d.cliente.nombre_comercial || d.cliente.razon_social)), fila('Sede', d.sede?.nombre), fila('Empieza', fecha(c.fecha_inicio)),
+            fila('Cliente', h('a', { href: `#/clientes/${d.cliente.id}` }, d.cliente.nombre_comercial || d.cliente.razon_social)), corregir('Nombre', 'nombre', { requerido: true, max: 160 }),
+            corregir('Sede', 'sede_id', { tipo: 'opciones', opciones: () => api(`/api/clientes/${c.cliente_id}`).then((x) => (x.sedes ?? []).map((s) => [s.id, s.nombre])), mostrar: (v) => (v === c.sede_id ? d.sede?.nombre : null) }),
+            corregir('Empieza', 'fecha_inicio', { tipo: 'fecha', requerido: true }), corregir('Duración', 'duracion_meses', { tipo: 'numero', min: 1, mostrar: (v) => (v ? `${v} meses` : null) }),
             fila('Termina', c.fin ? [fecha(c.fin), c.estado === 'vigente' && c.dias_para_fin <= 90 && [' ', chip(c.dias_para_fin < 0 ? 'Vencido' : `En ${c.dias_para_fin} días`, c.dias_para_fin < 30 ? 'malo' : 'aviso')]] : 'Sin fecha de fin'),
-            fila('Factura', d.entidad?.razon_social), fila('Facturas emitidas', String(d.facturas)))),
+            corregir('Factura', 'entidad_facturante_id', { tipo: 'opciones', opciones: () => api('/api/entidades-facturantes').then((x) => x.items.map((e) => [e.id, e.razon_social])), mostrar: (v) => (v === c.entidad_facturante_id ? d.entidad?.razon_social : null) }), fila('Facturas emitidas', String(d.facturas)))),
           h('div', { class: 'tarjeta' }, h('h2', null, 'Plazo de pago'), plazoContrato(c), h('p', { class: 'apoyo', style: 'margin:0' }, 'Desde la emisión de cada factura corre este plazo; después entra al semáforo de Cobranzas.')),
           h('div', { class: 'tarjeta' }, h('h2', null, `Equipos instalados (${d.equipos.length})`), d.equipos.length ? h('ul', { class: 'lista' }, d.equipos.map((e) => h('li', null, h('div', null, h('a', { href: `#/equipos/${e.id}` }, h('b', null, `${e.marca} ${e.modelo}`)), h('div', { class: 'apoyo' }, `${e.numero_serie}${e.sede ? ` · ${e.sede}` : ''}`)), chip(e.tipo === 'color' ? 'Color' : 'Monocromo', 'mudo'))))
             : h('p', { class: 'apoyo' }, 'Todavía no hay equipos. Instalalos desde Equipos para que entren en la liquidación.'), puede('equipos.editar') && h('a', { class: 'btn btn-chico', href: '#/equipos' }, 'Ir a equipos'))),
       documentos({ contratoId: id }),
-      c.notas && h('div', { class: 'tarjeta' }, h('h2', null, 'Notas'), h('p', { style: 'white-space:pre-line;margin:0' }, c.notas)))]);
+      (c.notas || editable) && h('div', { class: 'tarjeta' }, h('h2', null, 'Notas'), corregir('Notas', 'notas', { tipo: 'parrafo', max: 2000, bloque: true })))]);
   }
 
   function formDatos(d, cerrar, alGuardar) {

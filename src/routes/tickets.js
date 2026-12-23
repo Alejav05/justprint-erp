@@ -41,6 +41,17 @@ const listaSchema = z.object({
   limite: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+const editarSchema = z.object({
+  asunto: z.string().trim().min(3).max(200),
+  descripcion: z.string().trim().max(4000).nullable(),
+  tipo: crearSchema.shape.tipo.removeDefault(),
+  prioridad: crearSchema.shape.prioridad.removeDefault(),
+  sede_id: z.number().int().positive(),
+  equipo_id: z.number().int().positive().nullable(),
+  visita_en: z.string().datetime().nullable(),
+}).partial();
+const ROTULO = { asunto: 'el asunto', descripcion: 'la descripción', tipo: 'el tipo', prioridad: 'la prioridad', sede_id: 'la sede', equipo_id: 'el equipo', visita_en: 'la visita' };
+
 const cierreSchema = z.object({
   trabajo_realizado: z.string().trim().min(3).max(4000),
   diagnostico: z.string().trim().max(4000).optional(),
@@ -78,6 +89,9 @@ async function cargarVisible(db, ctx, id) {
   await aplicarAlcance(db, ctx, q);
   return q.select('tickets.*').first();
 }
+
+/** Corrige un ticket quien lo asigna, el técnico que lo tiene o quien lo cargó. */
+const puedeEditar = (ctx, t) => puede(ctx, 'tickets.asignar') || (puede(ctx, 'tickets.atender') && t.asignado_a === ctx.id) || (puede(ctx, 'tickets.crear') && t.creado_por === ctx.id);
 
 const evento = (trx, ticket_id, usuario_id, datos) => trx('ticket_eventos').insert({ ticket_id, usuario_id, ...datos });
 
@@ -200,8 +214,47 @@ export default async function rutasTickets(app, { db }) {
       ...t, cliente, sede, equipo, tecnico, eventos,
       partes: partes.map((p) => ({ ...p, repuestos: json(p.repuestos, []) })), remitos,
       sla: estadoSla(t, await cargarFeriados(db)),
+      puede_editar: ABIERTOS.includes(t.estado) && puedeEditar(req.ctx, t),
       puede_atender: puede(req.ctx, 'tickets.atender') && (t.asignado_a === req.ctx.id || puede(req.ctx, 'tickets.asignar')),
     };
+  });
+
+  /** Corregir lo que se cargó al abrirlo. Si cambia el tipo o la zona de la sede, el vencimiento se recalcula desde la apertura. */
+  app.patch('/api/tickets/:id', { preHandler: ver }, async (req, reply) => {
+    const d = editarSchema.parse(req.body);
+    const t = await cargarVisible(db, req.ctx, Number(req.params.id));
+    if (!t) return error(reply, 404, 'no_encontrado');
+    if (!puedeEditar(req.ctx, t)) return error(reply, 403, 'sin_permiso');
+    if (!ABIERTOS.includes(t.estado)) return error(reply, 409, 'ticket_cerrado');
+    const nuevo = { ...d };
+    if ('descripcion' in nuevo) nuevo.descripcion = nuevo.descripcion || null;
+    if (nuevo.visita_en) nuevo.visita_en = aSql(Date.parse(nuevo.visita_en));
+    const visitaActual = t.visita_en ? aSql(deSql(t.visita_en)) : null;
+    const cambios = Object.fromEntries(Object.entries(nuevo).filter(([k, v]) => v !== undefined && v !== (k === 'visita_en' ? visitaActual : t[k] ?? null)));
+    if (!Object.keys(cambios).length) return { ok: true };
+    if (cambios.sede_id && !(await db('sedes').where({ id: cambios.sede_id, cliente_id: t.cliente_id }).whereNull('deleted_at').first())) return error(reply, 400, 'sede_invalida');
+    if (cambios.equipo_id) {
+      const eq = await db('asignaciones_equipo').join('contratos', 'contratos.id', 'asignaciones_equipo.contrato_id')
+        .where({ 'asignaciones_equipo.equipo_id': cambios.equipo_id, 'contratos.cliente_id': t.cliente_id }).first();
+      if (!eq) return error(reply, 400, 'equipo_invalido');
+    }
+    const editados = Object.keys(cambios);
+    const sinMedir = TIPOS_CON_SLA.includes(t.tipo) && !t.sla_medible; // los migrados no tienen SLA y siguen sin tenerlo
+    if ((cambios.tipo || cambios.sede_id) && !sinMedir) {
+      const conSla = TIPOS_CON_SLA.includes(cambios.tipo ?? t.tipo);
+      const sedeId = cambios.sede_id ?? t.sede_id;
+      const sede = sedeId ? await db('sedes').where({ id: sedeId }).first() : null;
+      const horas = conSla ? SLA_HORAS[sede?.zona ?? 'caba'] : null;
+      if (conSla !== Boolean(t.sla_medible) || horas !== t.sla_horas) {
+        Object.assign(cambios, { sla_medible: conSla, sla_horas: horas, vence_sla: conSla ? aSql(sumarHorasHabiles(deSql(t.abierto_en), horas, await cargarFeriados(db))) : null });
+      }
+    }
+    await db.transaction(async (trx) => {
+      await trx('tickets').where({ id: t.id }).update({ ...cambios, updated_by: req.ctx.id, updated_at: ahoraSql() });
+      await evento(trx, t.id, req.ctx.id, { tipo: 'comentario', comentario: `Corrigió ${editados.map((k) => ROTULO[k]).join(', ')}.` });
+      await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'tickets', t.id, Object.fromEntries(Object.keys(cambios).map((k) => [k, t[k]])), cambios);
+    });
+    return { ok: true };
   });
 
   app.post('/api/tickets/:id/asignar', { preHandler: [auth, requerirPermiso('tickets.asignar')] }, async (req, reply) => {
@@ -355,7 +408,7 @@ export default async function rutasTickets(app, { db }) {
     const id = Number(req.params.id);
     const visibles = await clientesVisibles(db, req.ctx);
     if (visibles !== null && !visibles.includes(id)) return error(reply, 404, 'no_encontrado');
-    const sedes = await db('sedes').where({ cliente_id: id }).select('id', 'nombre', 'zona', 'es_principal');
+    const sedes = await db('sedes').where({ cliente_id: id }).whereNull('deleted_at').select('id', 'nombre', 'zona', 'es_principal');
     const equipos = await db('asignaciones_equipo').join('contratos', 'contratos.id', 'asignaciones_equipo.contrato_id')
       .join('equipos', 'equipos.id', 'asignaciones_equipo.equipo_id').join('modelos_equipo', 'modelos_equipo.id', 'equipos.modelo_id')
       .where('contratos.cliente_id', id).whereNull('asignaciones_equipo.hasta')
