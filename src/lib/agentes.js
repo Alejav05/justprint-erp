@@ -193,3 +193,13 @@ export function parqueAjeno(filas) {
     };
   }).sort((a, b) => a.cliente.localeCompare(b.cliente, 'es') || String(a.marca ?? '~').localeCompare(String(b.marca ?? '~')) || String(a.modelo).localeCompare(String(b.modelo)));
 }
+
+/** Las tomas de impresoras que no son de JustPrint, listas para `parqueAjeno`: de una lista de clientes, o de todos si es null. */
+export async function lecturasAjenas(db, clientes = null) {
+  const s = db('lecturas_agente as l').join('agentes_contadores as a', 'a.id', 'l.agente_id').join('clientes as c', 'c.id', 'a.cliente_id')
+    .where('l.estado', 'no_registrado').whereNull('a.deleted_at')
+    .select('l.id', 'l.numero_serie', 'l.ip', 'l.marca', 'l.modelo', 'l.contador_negro', 'l.contador_color', 'l.contador_total', 'l.fecha', 'l.datos',
+      'a.nombre as agente', 'a.cliente_id', 'c.razon_social', 'c.nombre_comercial');
+  if (clientes) s.whereIn('a.cliente_id', clientes.length ? clientes : [0]);
+  return (await s).map((f) => ({ ...f, cliente: f.nombre_comercial || f.razon_social }));
+}

@@ -47,11 +47,9 @@ export function crearMonitoreo(U) {
   }
 
 
-  /** Monitoreo de un solo cliente, para su ficha: el estado de hoy de sus equipos y las impresoras que tiene de otros. */
+  /** El estado de hoy de los equipos de un solo cliente, para su ficha. */
   async function panelCliente(clienteId) {
-    const leer = (ruta) => api(ruta).catch((e) => { if (e.message === 'sesion') throw e; return null; });
-    const oculto = U.estado.me.config?.modulos_ocultos?.includes('contadores');
-    const [m, otras] = await Promise.all([puede('monitoreo.ver') ? leer(`/api/monitoreo?cliente=${clienteId}`) : null, puede('contadores.ver') && !oculto ? leer(`/api/contadores/parque?cliente=${clienteId}`) : null]);
+    const m = puede('monitoreo.ver') ? await api(`/api/monitoreo?cliente=${clienteId}`).catch((e) => { if (e.message === 'sesion') throw e; return null; }) : null;
     const caja = h('div'); const c = m?.clientes[0]; let vista = 'ins';
     const estado = h('div');
     const pintar = () => agregar(vaciar(estado), [
@@ -63,12 +61,6 @@ export function crearMonitoreo(U) {
         h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, c.agentes.map((a) => chip(a.caido ? `${a.nombre}: sin conexión` : `${a.nombre}: conectado`, a.caido ? 'malo' : 'ok')))), estado));
     } else if (puede('monitoreo.ver')) {
       caja.append(h('div', { class: 'tarjeta vacio' }, m ? [h('b', null, 'Este cliente no tiene monitoreo'), puede('contadores.agentes') ? h('a', { href: '#/contadores/agentes' }, 'Instalar el agente') : 'Hace falta instalar el agente en su red.'] : 'No se pudo cargar el monitoreo.'));
-    }
-    if (otras?.length) {
-      caja.append(h('div', { class: 'tarjeta', style: 'margin-top:16px' }, h('h2', null, `Impresoras de otros (${otras.length})`), h('p', { class: 'apoyo' }, 'Propias del cliente o de otro proveedor, encontradas en su red.'),
-        h('table', { class: 'tarjetas' }, h('thead', null, h('tr', null, ['Equipo', 'Contador', 'Páginas por mes', 'Vista'].map((t, k) => h('th', { class: k === 1 || k === 2 ? 'num' : null }, t)))),
-          h('tbody', null, otras.map((x) => h('tr', null, h('td', { 'data-rotulo': 'Equipo' }, h('div', null, h('b', null, [x.marca, x.modelo].filter(Boolean).join(' ') || 'Sin identificar'), h('div', { class: 'apoyo' }, [x.numero_serie, x.ip].filter(Boolean).join(' · ')))),
-            h('td', { class: 'num', 'data-rotulo': 'Contador' }, x.contador_total == null ? '—' : num(x.contador_total)), h('td', { class: 'num', 'data-rotulo': 'Páginas por mes' }, x.paginas_por_mes == null ? '—' : num(x.paginas_por_mes)), h('td', { 'data-rotulo': 'Vista' }, fecha(x.visto_ultimo))))))));
     }
     return caja;
   }

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { auditar } from '../lib/audit.js';
 import { clientesVisibles, puede } from '../lib/contexto.js';
-import { hoy } from '../lib/fechas.js';
+import { hoy, json } from '../lib/fechas.js';
 import { siguienteNumero } from '../lib/numeradores.js';
 import { costoDeRemito } from '../lib/costos.js';
 import { canales } from '../lib/canales.js';
@@ -127,6 +127,36 @@ export default async function rutasRemitos(app, { db }) {
     }
   });
 
+  // ---------- anular ----------
+  /** Anula una entrega sin firmar: el stock vuelve y el costo deja de contar para el cliente. El remito queda, con el número y el motivo. */
+  app.post('/api/remitos/:id/anular', { preHandler: [auth, requerirPermiso('remitos.crear', 'insumos.mover')] }, async (req, reply) => {
+    const d = z.object({ motivo: z.string().trim().min(3).max(200) }).parse(req.body);
+    const r = await remitoVisible(req, reply, Number(req.params.id)); if (!r) return;
+    // La conformidad de un servicio nace del cierre del ticket: se corrige desde ahí.
+    if (r.tipo === 'servicio') return error(reply, 409, 'es_servicio');
+    try {
+      await db.transaction(async (trx) => {
+        const cambiadas = await trx('remitos').where({ id: r.id, estado: 'emitido' }).update({ estado: 'anulado' });
+        if (!cambiadas) throw Object.assign(new Error('x'), { codigo: (await trx('remitos').where({ id: r.id }).first()).estado === 'anulado' ? 'remito_anulado' : 'ya_firmado' });
+        const costos = await trx('costos').where({ remito_id: r.id, origen: 'remito' });
+        // Si el costo ya se sumó al equipo como accesorio, anularlo acá lo dejaría amortizando algo que no se entregó.
+        if (costos.some((k) => k.deleted_at)) throw Object.assign(new Error('x'), { codigo: 'costo_en_equipo' });
+        const salidas = await trx('movimientos_insumo').where({ remito_id: r.id, tipo: 'salida' });
+        for (const m of salidas) await trx('movimientos_insumo').insert({ insumo_id: m.insumo_id, tipo: 'entrada', cantidad: m.cantidad, remito_id: r.id, usuario_id: req.ctx.id, motivo: `Anulación del remito ${r.numero}` });
+        if (costos.length) await trx('costos').whereIn('id', costos.map((k) => k.id)).update({ deleted_at: trx.fn.now(), updated_by: req.ctx.id });
+        await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'remitos', r.id, { estado: r.estado }, { estado: 'anulado', motivo: d.motivo, insumos_devueltos: salidas.length, costos: costos.map((k) => k.id) });
+      });
+    } catch (e) { if (e.codigo) return error(reply, 409, e.codigo); throw e; }
+    return { ok: true };
+  });
+  /** Quién anuló el remito y por qué: queda en la auditoría. */
+  async function anulacionDe(r) {
+    if (r.estado !== 'anulado') return null;
+    const filas = await db('audit_log as a').leftJoin('usuarios as u', 'u.id', 'a.usuario_id').where({ 'a.tabla': 'remitos', 'a.registro_id': String(r.id) }).orderBy('a.id', 'desc').select('a.despues', 'a.created_at', 'u.nombre as usuario');
+    const x = filas.find((f) => json(f.despues, {})?.estado === 'anulado');
+    return x ? { motivo: json(x.despues, {}).motivo ?? null, usuario: x.usuario, fecha: x.created_at } : { motivo: null, usuario: null, fecha: null };
+  }
+
   // ---------- ver ----------
   app.get('/api/remitos/:id', { preHandler: ver }, async (req, reply) => {
     const r = await remitoVisible(req, reply, Number(req.params.id)); if (!r) return;
@@ -138,6 +168,7 @@ export default async function rutasRemitos(app, { db }) {
     const { token, ...resto } = c;
     return { ...resto, encuesta: await leerEncuesta(db, r.id), conformidad: c.conformidad ? { ...c.conformidad, firma: undefined } : null, url_publica: urlPublica(req, token), codigo: codigoVerificacion(token), envios, contactos,
       canales: { mail: canales.mail.configurado(), whatsapp: canales.whatsapp.configurado() }, puede_firmar: puede(req.ctx, 'remitos.crear') && r.estado === 'emitido',
+      puede_anular: r.tipo !== 'servicio' && r.estado === 'emitido' && puede(req.ctx, 'remitos.crear') && puede(req.ctx, 'insumos.mover'), anulacion: await anulacionDe(r),
       emisor: 'JustPrint · CUIT 30-71646173-0', whatsapp_soporte: config.whatsappSoporte };
   });
 
@@ -244,6 +275,7 @@ export default async function rutasRemitos(app, { db }) {
   app.post('/api/remitos/:id/enviar', { preHandler: [auth, requerirPermiso('remitos.crear')] }, async (req, reply) => {
     const d = envioSchema.parse(req.body);
     const r = await remitoVisible(req, reply, Number(req.params.id)); if (!r) return;
+    if (r.estado === 'anulado') return error(reply, 409, 'remito_anulado');
     if (d.manual) { await registrarEnvio(r, d.canal, d.destino, 'manual', 'Abierto desde el celular o la computadora del usuario', req.ctx); return { ok: true }; }
     if (!canales[d.canal].configurado()) return error(reply, 409, `${d.canal}_no_configurado`);
     if (d.canal === 'mail' && !z.string().email().safeParse(d.destino).success) return error(reply, 400, 'mail_invalido');

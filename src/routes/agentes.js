@@ -6,7 +6,7 @@ import { auditar } from '../lib/audit.js';
 import { cifrar, descifrar } from '../lib/secreto.js';
 import { clientesVisibles, puedeVerCliente } from '../lib/contexto.js';
 import { aDia, hoy, json } from '../lib/fechas.js';
-import { aprobarRecibida, parqueAjeno, CORTE_DESDE_DIA, CORTE_HASTA_DIA, equiposDelCliente, hashToken, nuevoToken, periodoDeCorte, procesarLectura } from '../lib/agentes.js';
+import { aprobarRecibida, lecturasAjenas, parqueAjeno, CORTE_DESDE_DIA, CORTE_HASTA_DIA, equiposDelCliente, hashToken, nuevoToken, periodoDeCorte, procesarLectura } from '../lib/agentes.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
 import { diagnosticoEnTexto, fijarAvisos, guardarDiagnostico, guardarEstados, panelMonitoreo, resumenCliente } from '../lib/monitoreo.js';
 import { config } from '../config.js';
@@ -185,13 +185,8 @@ export default async function rutasAgentes(app, { db }) {
   app.get('/api/contadores/parque', { preHandler: [auth, requerirPermiso('contadores.ver')] }, async (req) => {
     const q = z.object({ cliente: z.coerce.number().int().positive().optional() }).parse(req.query);
     const v = await clientesVisibles(db, req.ctx);
-    const s = db('lecturas_agente as l').join('agentes_contadores as a', 'a.id', 'l.agente_id').join('clientes as c', 'c.id', 'a.cliente_id')
-      .where('l.estado', 'no_registrado').whereNull('a.deleted_at')
-      .select('l.id', 'l.numero_serie', 'l.ip', 'l.marca', 'l.modelo', 'l.contador_negro', 'l.contador_color', 'l.contador_total', 'l.fecha', 'l.datos',
-        'a.nombre as agente', 'a.cliente_id', 'c.razon_social', 'c.nombre_comercial');
-    if (q.cliente) s.where('a.cliente_id', q.cliente);
-    if (v) s.whereIn('a.cliente_id', v.length ? v : [0]);
-    const parque = parqueAjeno((await s).map((f) => ({ ...f, cliente: f.nombre_comercial || f.razon_social })));
+    const clientes = q.cliente ? (v === null || v.includes(q.cliente) ? [q.cliente] : []) : v;
+    const parque = parqueAjeno(await lecturasAjenas(db, clientes));
     // Cuántos equipos nuestros tiene hoy cada cliente, para ver el parque completo.
     const ids = [...new Set(parque.map((x) => x.cliente_id))];
     const nuestros = new Map();

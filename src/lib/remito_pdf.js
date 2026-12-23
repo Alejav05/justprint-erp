@@ -27,6 +27,8 @@ export async function generarRemitoPdf(r) {
   doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(23).text(srv ? r.numero : `N° ${r.numero}`, M, 44, { width: ancho, align: 'right' });
   doc.fillColor('#9FB4BD').font('Helvetica').fontSize(10).text(`Fecha ${fechaLarga(r.fecha)}`, M, 76, { width: ancho, align: 'right' });
 
+  if (r.estado === 'anulado') doc.fillColor('#FF9C9C').font('Helvetica-Bold').fontSize(12).text('ANULADO', M, 90 - 14, { characterSpacing: 2 });
+
   // ---- tipo
   let y = srv ? 122 : 128;
   doc.roundedRect(M, y, doc.widthOfString(r.tipo_texto.toUpperCase(), { characterSpacing: 1 }) + 22, 22, 11).fill('#E0F7FA');

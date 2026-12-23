@@ -23,7 +23,7 @@ export const pestanaDe = (pestanas, clave) => pestanas.find((p) => p.partes.some
 
 export function crearFichaCliente(U) {
   const { h, agregar, vaciar, api, fecha, chip, puede, cargando, falla, encabezado, estado, cajon, aviso, chipEstado, dato, transicion, navegar, tarjetaContrato, tablaFacturas, tablaTickets, mod } = U;
-  const { crm, pcl, eqn, docs, rem, cst, cob, mon, portalAdm } = mod;
+  const { crm, pcl, eqn, docs, rem, cst, cob, mon, evo, portalAdm } = mod;
   const ERR = { cuit_invalido: 'Ese CUIT no es válido.', cuit_duplicado: 'Ya hay otro cliente con ese CUIT.', codigo_repetido: 'Otro cliente ya usa ese código.' };
 
   async function vistaCliente(destino, id, inicial) {
@@ -63,8 +63,10 @@ export function crearFichaCliente(U) {
       equipos: () => eqn.pestanaEquipos(id),
       servicio: async () => { const caja = h('div'); await tablaTickets(caja, Number(id)); return caja; },
       monitoreo: async () => {
-        const paginas = puede('contadores.ver') && await pcl.paginas(id); // cómo evolucionó el uso, arriba; el estado de hoy, abajo
-        return h('div', null, paginas, await mon.panelCliente(Number(id)));
+        // El estado de hoy primero; después, cómo se llegó hasta acá.
+        const conHistoria = puede('contadores.ver') && !estado.me.config?.modulos_ocultos?.includes('contadores');
+        const [hoy, historia] = await Promise.all([mon.panelCliente(Number(id)), conHistoria ? evo.panelCliente(Number(id)) : null]);
+        return h('div', null, hoy, historia);
       },
       negocio: async () => { const caja = h('div'); await cob.negocioCliente(caja, id); return caja; },
       costos: () => cst.pestanaCostos(id),

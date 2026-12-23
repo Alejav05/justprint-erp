@@ -19,6 +19,7 @@ import rutasImportar from './routes/importar.js';
 import rutasContadores from './routes/contadores.js';
 import rutasAgentes from './routes/agentes.js';
 import rutasClientePanel from './routes/cliente_panel.js';
+import rutasEvolucion from './routes/evolucion.js';
 import rutasCostos from './routes/costos.js';
 import rutasRemitos from './routes/remitos.js';
 import rutasEncuestas from './routes/encuestas.js';
@@ -95,6 +96,7 @@ export async function crearApp({ db, logger = false } = {}) {
   await app.register(rutasContadores, { db });
   await app.register(rutasAgentes, { db });
   await app.register(rutasClientePanel, { db });
+  await app.register(rutasEvolucion, { db });
   await app.register(rutasCostos, { db });
   await app.register(rutasDocumentos, { db });
   await app.register(rutasRemitos, { db });
