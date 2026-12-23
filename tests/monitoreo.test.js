@@ -140,3 +140,25 @@ test('resumen para el panel del cliente: 3 meses cerrados y el actual, en negro 
   assert.ok(!r.equipos.some((x) => x.serie === 'AJENA-1'));
   assert.equal(JSON.stringify(r).includes('precio'), false);
 });
+
+test('diagnóstico automático: el agente manda los datos crudos de un equipo incompleto y JustPrint los descarga', async () => {
+  const [e1] = equipos;
+  // Estado de hoy sin toner (como la Brother que no informa insumos).
+  await agente('POST', '/api/agente/v1/estado', { equipos: [{ serie: e1.numero_serie, ip: '192.168.1.50', negro: 5100, insumos: [] }] });
+  let r = await agente('POST', '/api/agente/v1/diagnostico', { serie: e1.numero_serie, ip: '192.168.1.50', marca: 'Brother', modelo: 'MFC-L6900DW', motivos: ['sin_toner'], datos: { '1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0': 'hex:6f010400001f40', '1.3.6.1.2.1.1.1.0': 'Brother NC-8300w' } });
+  assert.equal(r.statusCode, 200, r.body); assert.equal(r.json().de_justprint, true);
+  // Un segundo envío reemplaza al anterior.
+  r = await agente('POST', '/api/agente/v1/diagnostico', { serie: e1.numero_serie, motivos: ['sin_toner'], datos: { a: 1 } });
+  assert.equal(r.statusCode, 200);
+  assert.equal((await agente('POST', '/api/agente/v1/diagnostico', { serie: 'X', motivos: ['otro'], datos: {} })).statusCode >= 400, true);
+  assert.equal((await ctx.db('diagnosticos_equipo').where({ equipo_id: e1.id })).length, 1);
+  const tec = await entrar(ctx.app, 'matias@demo.local');
+  const eq = (await tec.llamar('GET', '/api/monitoreo')).json().clientes.find((x) => x.cliente_id === cliente).equipos.find((e) => e.equipo_id === e1.id);
+  assert.deepEqual(eq.faltan, ['sin_toner']);
+  assert.ok(eq.diagnostico?.id);
+  const d = await tec.llamar('GET', `/api/monitoreo/diagnosticos/${eq.diagnostico.id}`);
+  assert.equal(d.statusCode, 200); assert.match(d.headers['content-disposition'], /attachment; filename="diagnostico-/);
+  assert.match(d.body, /falta: toner/); assert.match(d.body, /^a = 1$/m);
+  const com = await entrar(ctx.app, 'nicolas@demo.local');
+  assert.equal((await com.llamar('GET', `/api/monitoreo/diagnosticos/${eq.diagnostico.id}`)).statusCode, 403);
+});

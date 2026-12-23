@@ -41,7 +41,7 @@ export function obtener(ip, oids, op = {}, crudo = false) {
 }
 
 /** Recorre un subárbol (para `diagnostico`). */
-export function recorrer(ip, raiz, op = {}, limite = 0) {
+export function recorrer(ip, raiz, op = {}, limite = 0, repeticiones = 20) {
   return new Promise((resolve) => {
     const s = abrir(ip, op); const r = {};
     s.on('error', () => {});
@@ -49,7 +49,7 @@ export function recorrer(ip, raiz, op = {}, limite = 0) {
     const corte = limite ? setTimeout(() => { try { s.close(); } catch { /* ya cerrada */ } resolve(r); }, limite) : null;
     // Los bloques binarios (como los contadores de Brother) se muestran en hexadecimal para poder leerlos.
     const mostrar = (vb) => (Buffer.isBuffer(vb.value) && vb.value.some((b) => (b < 32 && b !== 0 && b !== 10 && b !== 13) || b > 126) ? `hex:${vb.value.toString('hex')}` : valor(vb));
-    s.subtree(raiz, 20, (vbs) => { for (const vb of vbs) { if (snmp.isVarbindError(vb)) continue; const v = mostrar(vb); if (v !== undefined) r[vb.oid] = v; } }, () => { if (corte) clearTimeout(corte); try { s.close(); } catch { /* ya cerrada */ } resolve(r); });
+    s.subtree(raiz, repeticiones, (vbs) => { for (const vb of vbs) { if (snmp.isVarbindError(vb)) continue; const v = mostrar(vb); if (v !== undefined) r[vb.oid] = v; } }, () => { if (corte) clearTimeout(corte); try { s.close(); } catch { /* ya cerrada */ } resolve(r); });
   });
 }
 
@@ -180,6 +180,19 @@ export function armarInsumos(tabla, colorantes = {}) {
   });
 }
 
+/** ¿La lista de insumos dice algo del toner (un nivel, o al menos que queda)? */
+export const tieneToner = (insumos = []) => insumos.some((i) => ['toner', 'tinta'].includes(i.tipo) && (i.nivel != null || i.queda_algo));
+
+// Brother: bloque de mantenimiento (brInfoMaintenance), mismo formato que el de contadores. Los códigos 6F a 72 son
+// lo que queda de toner negro, cian, magenta y amarillo, en centésimos de por ciento (8000 = 80%).
+export const OID_MANTENIMIENTO_BROTHER = '1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0';
+const TONER_BROTHER = { 0x6f: ['negro', 'Toner negro'], 0x70: ['cian', 'Toner cian'], 0x71: ['magenta', 'Toner magenta'], 0x72: ['amarillo', 'Toner amarillo'] };
+export function tonerBrother(buf) {
+  const reg = leerBloqueBrother(buf);
+  return Object.entries(TONER_BROTHER).filter(([c]) => reg[c] != null && reg[c] <= 10000)
+    .map(([c, [color, nombre]]) => ({ nombre, tipo: 'toner', color, nivel: Math.round(reg[c] / 100), queda_algo: false }));
+}
+
 /** Lee el estado de un equipo: insumos con su nivel, errores que informa y el texto del panel. Con tope de tiempo. */
 export async function leerEstado(ip, op = {}) {
   const limite = (op.timeout ?? 1500) * 3;
@@ -189,10 +202,20 @@ export async function leerEstado(ip, op = {}) {
     obtener(ip, [ESTADO.dispositivo, ESTADO.panel], op).catch(() => ({})),
     obtener(ip, [ESTADO.errores], op, true).catch(() => ({})),
   ]);
+  // Algunos equipos (visto en Brother) no contestan pedidos de muchas filas juntas: se reintenta de a una.
+  let sum = tabla;
+  if (!Object.keys(sum).length) sum = await recorrer(ip, SUMINISTROS, op, limite * 2, 1);
   const colorantes = Object.fromEntries(Object.entries(colTabla).map(([o, v]) => [o.split('.').at(-1), v]));
   const disp = Number(base[ESTADO.dispositivo]);
+  let insumos = armarInsumos(sum, colorantes);
+  // Plan B: si no informó el toner por la vía estándar, se prueba el bloque propio de Brother.
+  if (!tieneToner(insumos)) {
+    const b = await obtener(ip, [OID_MANTENIMIENTO_BROTHER], op, true).catch(() => ({}));
+    const extra = tonerBrother(b[OID_MANTENIMIENTO_BROTHER]);
+    if (extra.length) insumos = [...insumos.filter((i) => !['toner', 'tinta'].includes(i.tipo)), ...extra];
+  }
   return {
-    insumos: armarInsumos(tabla, colorantes),
+    insumos,
     errores: decodificarErrores(crudo[ESTADO.errores]),
     estado: { 2: 'ok', 3: 'advertencia', 4: 'ok', 5: 'error' }[disp] ?? null,
     mensaje: base[ESTADO.panel] ? String(base[ESTADO.panel]).slice(0, 120) : null,

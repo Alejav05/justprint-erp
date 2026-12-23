@@ -1,10 +1,14 @@
 // Configuración y estado del agente en disco. En Windows: C:\ProgramData\JustPrint\Contadores.
+// En Mac: /Users/Shared/JustPrint/Contadores (la usan la toma automática, que corre como root, y el asistente).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 export const CARPETA = process.env.JP_AGENTE_DIR
-  || (process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'JustPrint', 'Contadores') : path.join(os.homedir(), '.justprint-contadores'));
+  || (process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'JustPrint', 'Contadores')
+    : process.platform === 'darwin' ? '/Users/Shared/JustPrint/Contadores' : path.join(os.homedir(), '.justprint-contadores'));
+// En Mac, lo que escribe la toma (como root) lo tiene que poder actualizar el asistente (como el usuario), y al revés.
+if (process.platform === 'darwin' && !process.env.JP_AGENTE_DIR) process.umask(0);
 
 const archivo = (n) => path.join(CARPETA, n);
 export const RUTAS = { config: archivo('config.json'), estado: archivo('estado.json'), pendientes: archivo('pendientes.json'), log: archivo('agente.log') };

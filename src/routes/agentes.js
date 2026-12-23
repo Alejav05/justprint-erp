@@ -8,7 +8,7 @@ import { clientesVisibles, puedeVerCliente } from '../lib/contexto.js';
 import { aDia, hoy, json } from '../lib/fechas.js';
 import { aprobarRecibida, parqueAjeno, CORTE_DESDE_DIA, CORTE_HASTA_DIA, equiposDelCliente, hashToken, nuevoToken, periodoDeCorte, procesarLectura } from '../lib/agentes.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
-import { fijarAvisos, guardarEstados, panelMonitoreo, resumenCliente } from '../lib/monitoreo.js';
+import { diagnosticoEnTexto, fijarAvisos, guardarDiagnostico, guardarEstados, panelMonitoreo, resumenCliente } from '../lib/monitoreo.js';
 import { config } from '../config.js';
 
 const ahoraSql = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -68,6 +68,14 @@ export default async function rutasAgentes(app, { db }) {
     const r = await guardarEstados(db, req.agente, d.equipos);
     return { recibidos: d.equipos.length, ...r };
   });
+
+  /** Diagnóstico automático: datos crudos de un equipo al que le faltan el toner o los contadores. */
+  const diagnosticoSchema = z.object({
+    serie: z.string().trim().max(80).nullable().optional(), ip: z.string().max(64).optional(), marca: z.string().max(60).optional(), modelo: z.string().max(120).optional(),
+    motivos: z.array(z.enum(['sin_toner', 'sin_contadores'])).min(1).max(2),
+    datos: z.record(z.string().max(200), z.union([z.string().max(2000), z.number()])).refine((d) => Object.keys(d).length <= 3000, 'demasiados datos'),
+  });
+  app.post('/api/agente/v1/diagnostico', { preHandler: autenticarAgente, bodyLimit: 2 * 1024 * 1024 }, async (req) => guardarDiagnostico(db, req.agente, diagnosticoSchema.parse(req.body)));
 
   /** Resumen para el panel del cliente en la PC (ícono del agente): solo sus equipos de JustPrint, sin precios. */
   app.get('/api/agente/v1/resumen', { preHandler: autenticarAgente }, async (req) => ({
@@ -198,6 +206,12 @@ export default async function rutasAgentes(app, { db }) {
 
   /** Panel de Monitoreo: equipos de JustPrint en clientes con agente, con su último estado. */
   app.get('/api/monitoreo', { preHandler: [auth, requerirPermiso('monitoreo.ver')] }, async (req) => panelMonitoreo(db, { clientes: await clientesVisibles(db, req.ctx) }));
+  app.get('/api/monitoreo/diagnosticos/:id', { preHandler: [auth, requerirPermiso('monitoreo.ver')] }, async (req, reply) => {
+    const x = await db('diagnosticos_equipo').where({ id: Number(req.params.id) || 0 }).first();
+    if (!x || !(await puedeVerCliente(db, req.ctx, x.cliente_id))) return reply.code(404).send({ error: 'no_encontrado' });
+    const nombre = `diagnostico-${String(x.serie ?? x.id).replace(/[^A-Za-z0-9-]/g, '')}.txt`;
+    return reply.header('content-type', 'text/plain; charset=utf-8').header('content-disposition', `attachment; filename="${nombre}"`).send(diagnosticoEnTexto(x));
+  });
 
   /** Avisos del monitoreo: apagados por defecto; se prenden para un cliente entero o para un equipo. */
   app.put('/api/monitoreo/avisos', { preHandler: [auth, requerirPermiso('monitoreo.avisos')] }, async (req, reply) => {

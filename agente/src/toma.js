@@ -1,9 +1,10 @@
 // La toma: recorrer la red, leer las impresoras y mandar las lecturas al ERP.
 import { log, leerPendientes, guardarPendientes, leerEstado as leerEstado2, guardarEstado } from './config.js';
 import { crearErp, ErrorErp } from './erp.js';
-import { combinarPerfiles } from './perfiles.js';
+import { ARBOLES_DIAGNOSTICO, combinarPerfiles } from './perfiles.js';
 import { direccionesARecorrer, enParalelo } from './red.js';
-import { leerEquipo, leerEstado } from './snmp.js';
+import { leerEquipo, leerEstado, recorrer, tieneToner } from './snmp.js';
+import { VERSION } from './version.js';
 
 const normalizar = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const hoyLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -80,6 +81,46 @@ export async function tomar(cfg, { forzar = false, prueba = false, fetchFn, ahor
 
 export { ErrorErp };
 
+/** Qué le falta informar a una impresora: el toner y/o los contadores. */
+export function faltantes(e) {
+  const f = [];
+  if (!tieneToner(e.insumos)) f.push('sin_toner');
+  if (e.negro == null && e.total == null) f.push('sin_contadores');
+  return f;
+}
+
+/** Junta los datos crudos de una impresora (las tablas estándar y las de su marca), con tope de filas y de tiempo. */
+export async function juntarDiagnostico(ip, marca, op) {
+  const clave = String(marca ?? '').toLowerCase().split(' ')[0];
+  const raices = ['1.3.6.1.2.1.1', ...ARBOLES_DIAGNOSTICO.estandar, '1.3.6.1.2.1.43.12.1.1', '1.3.6.1.2.1.43.18.1.1', ...(ARBOLES_DIAGNOSTICO[clave] ?? Object.values(ARBOLES_DIAGNOSTICO).flat())];
+  const datos = {};
+  for (const r of [...new Set(raices)]) {
+    const t = await recorrer(ip, r, op, 8000, 5).catch(() => ({}));
+    for (const [k, v] of Object.entries(t)) { if (Object.keys(datos).length >= 3000) break; datos[k] = typeof v === 'string' ? v.slice(0, 2000) : v; }
+  }
+  return datos;
+}
+
+/**
+ * Diagnóstico automático: a las impresoras de JustPrint que no informan el toner o los contadores se les juntan los
+ * datos crudos y se mandan al ERP, una vez por versión del agente. Así se ajusta el perfil del modelo sin la Terminal.
+ */
+export async function mandarDiagnosticos(erp, datos, op) {
+  let series;
+  try { series = new Set((await erp.config()).equipos.map((e) => normalizar(e.serie))); } catch { return; }
+  const est = leerEstado2(); const hechos = est.diagnosticos ?? {};
+  for (const e of datos) {
+    const s = normalizar(e.serie); const f = faltantes(e);
+    if (!s || !series.has(s) || !f.length || hechos[s] === VERSION) continue;
+    try {
+      const d = await juntarDiagnostico(e.ip, e.marca, op);
+      await erp.diagnostico({ serie: e.serie, ip: e.ip, marca: e.marca ?? undefined, modelo: e.modelo ?? undefined, motivos: f, datos: d });
+      hechos[s] = VERSION; log(`Diagnóstico: ${e.serie} no informa ${f.join(' ni ')}; se mandaron ${Object.keys(d).length} datos al ERP.`);
+    } catch (err) { log(`Diagnóstico de ${e.serie}: ${err.message}`); }
+  }
+  try { guardarEstado({ ...leerEstado2(), diagnosticos: hechos }); } catch { /* se reintenta en la próxima corrida */ }
+}
+
 /**
  * Monitoreo diario: insumos, errores y contadores de cada impresora, solo para seguimiento (no factura).
  * Corre una vez por día; `forzar` lo repite. Devuelve las impresoras encontradas, para reusarlas en la toma.
@@ -96,6 +137,7 @@ export async function monitorear(cfg, { forzar = false, fetchFn, ahora = new Dat
     const r = await erp.estado(envio);
     log(`Monitoreo: ${envio.length} impresoras leídas, ${r.guardados ?? 0} de JustPrint registradas en el ERP.`);
     guardarEstado({ ...leerEstado2(), ultimo_monitoreo: hoy, ultimo_chequeo: ahora.toISOString() });
+    await mandarDiagnosticos(erp, datos, op);
   } catch (e) {
     if (e.estado === 401) throw e;
     log(`Monitoreo: no se pudo enviar (${e.message}). Se reintenta en la próxima corrida.`);

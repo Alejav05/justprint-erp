@@ -12,7 +12,7 @@ import { combinarPerfiles } from './perfiles.js';
 import { enParalelo, esIpv4 } from './red.js';
 import { leerEquipo, leerEstado as leerEstadoEquipo } from './snmp.js';
 import { desinstalarTarea, instalarTarea, leerMarcaTarea } from './tarea.js';
-import { enVentana, monitorear, relevar, tomar } from './toma.js';
+import { enVentana, faltantes, mandarDiagnosticos, monitorear, relevar, tomar } from './toma.js';
 import { VERSION } from './version.js';
 
 export const ERP_POR_DEFECTO = 'https://erp.justprint.com.ar';
@@ -68,7 +68,7 @@ function mensajeAmable(e) {
  * Levanta el servidor del asistente. Devuelve { url, cerrar }.
  * `abrir` abre la ventana; `salirSinLatido` cierra el programa cuando se cierra la ventana.
  */
-export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fetchFn, sistema = escritorio, windows = process.platform === 'win32', bandeja = false, alSalir = () => process.exit(0) } = {}) {
+export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fetchFn, sistema = escritorio, windows = ['win32', 'darwin'].includes(process.platform), bandeja = false, alSalir = () => process.exit(0) } = {}) {
   const secreto = crypto.randomBytes(18).toString('base64url');
   const html = cargarHtml();
   let ultimoLatido = Date.now();
@@ -84,7 +84,7 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
       tarea: sistema.tareaInstalada(), ultimo_monitoreo: est.ultimo_monitoreo ?? null, ultimo_chequeo: est.ultimo_chequeo ?? null, ultima_toma: est.ultima_toma ?? null,
       ultimo_relevamiento: est.ultimo_relevamiento ?? null, resumen: est.resumen ?? null,
       proxima_toma: proximaToma(cfg), en_ventana: enVentana(new Date(), cfg.dias_antes_del_fin),
-      pendientes: leerPendientes().length, ips: cfg.ips, bandeja: cfg.bandeja !== false, modo_bandeja: bandeja, carpeta: CARPETA, windows,
+      pendientes: leerPendientes().length, ips: cfg.ips, bandeja: cfg.bandeja !== false, modo_bandeja: bandeja, carpeta: CARPETA, windows, mac: process.platform === 'darwin',
     };
   }
 
@@ -116,12 +116,16 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
         const esperados = remoto?.equipos ?? [];
         const deJp = new Set(esperados.map((e) => normalizar(e.serie)));
         const op = { ...cfg.snmp };
+        const leidas = [];
         b.impresoras = await enParalelo(eq, 8, async (e) => {
           const jp = Boolean(e.serie) && deJp.has(normalizar(e.serie));
           const st = jp ? await leerEstadoEquipo(e.ip, op).catch(() => ({})) : {};
-          return { ip: e.ip, marca: e.marca, modelo: e.modelo, serie: e.serie, es_color: e.es_color, de_justprint: jp, total: e.total, toner: nivelToner(st.insumos), errores: st.errores ?? [] };
+          if (jp) leidas.push({ ...e, insumos: st.insumos });
+          return { ip: e.ip, marca: e.marca, modelo: e.modelo, serie: e.serie, es_color: e.es_color, de_justprint: jp, total: e.total, toner: nivelToner(st.insumos), errores: st.errores ?? [], ...(jp ? { faltan: faltantes({ ...e, insumos: st.insumos }) } : {}) };
         });
         b.impresoras.sort((x, y) => Number(y.de_justprint) - Number(x.de_justprint));
+        // A las de JustPrint que no informan todo se les manda el diagnóstico al ERP, en segundo plano.
+        if (remoto && leidas.some((x) => faltantes(x).length)) mandarDiagnosticos(erp(cfg), leidas, op).catch(() => {});
         const vistas = new Set(eq.map((e) => normalizar(e.serie)));
         b.faltan = esperados.filter((e) => !vistas.has(normalizar(e.serie))).map(({ serie, marca, modelo }) => ({ serie, marca, modelo }));
         b.esperados = esperados.length;
@@ -133,7 +137,7 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
   }
 
   async function activar({ bandeja: conIcono } = {}) {
-    if (!windows) throw new Error('La toma automática se activa en la PC con Windows del cliente.');
+    if (!windows) throw new Error('La toma automática se activa en la PC con Windows o Mac del cliente.');
     if (sistema.esAdmin()) (sistema.instalarTarea ?? instalarTarea)(); else await sistema.ejecutarElevado('instalar');
     if (!sistema.tareaInstalada()) throw new Error('No se pudo crear la tarea programada. Probá de nuevo; si sigue, avisá a JustPrint.');
     log('Asistente: toma automática activada.');
@@ -185,7 +189,7 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
   }
 
   async function desactivar() {
-    if (!windows) throw new Error('Solo en Windows.');
+    if (!windows) throw new Error('Solo en Windows o Mac.');
     if (sistema.esAdmin()) (sistema.desinstalarTarea ?? desinstalarTarea)(); else await sistema.ejecutarElevado('desinstalar');
     sistema.fijarArranque?.(false);
     log('Asistente: toma automática desactivada.');
@@ -235,7 +239,12 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
     'GET /api/revisar': () => ({ revisando: Boolean(revisando) }),
     'POST /api/revisar': revisar,
     'POST /api/whatsapp': whatsapp,
-    'POST /api/abrir': ({ vista }) => { sistema.abrirVentana(`${url}${/^[a-z-]{1,20}$/.test(String(vista)) ? `#${vista}` : ''}`); return { ok: true }; },
+    'POST /api/abrir': ({ vista, ancho, alto, x, y }) => {
+      const v = /^[a-z-]{1,20}$/.test(String(vista)) ? String(vista) : '';
+      const n = (k) => (Number.isFinite(Number(k)) ? Number(k) : undefined);
+      sistema.abrirVentana(`${url}${v ? `#${v}` : ''}`, v === 'mini' ? { ancho: n(ancho) ?? 410, alto: n(alto) ?? 680, x: n(x), y: n(y), perfil: 'justprint-contadores-mini' } : {});
+      return { ok: true };
+    },
     'POST /api/bandeja': ({ activa }) => fijarIcono(Boolean(activa)),
     'POST /api/bandeja/ocultar': () => { const r = fijarIcono(false); if (bandeja) setTimeout(salir, 500); return r; },
     'POST /api/cerrar': () => { if (!bandeja) setTimeout(salir, 200); return { ok: true }; }, // con el ícono, el programa sigue

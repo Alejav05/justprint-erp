@@ -50,6 +50,39 @@ export async function guardarEstados(db, agente, items, fecha = hoyBA()) {
   return { guardados };
 }
 
+/** Qué le falta informar a un equipo según su último estado: el toner y/o los contadores. */
+export function datosFaltantes(u) {
+  if (!u) return [];
+  const f = [];
+  if (!(u.insumos ?? []).some((i) => ['toner', 'tinta'].includes(i.tipo) && (i.nivel != null || i.queda_algo))) f.push('sin_toner');
+  if (contadorTotal(u) == null) f.push('sin_contadores');
+  return f;
+}
+
+/** Guarda el diagnóstico que mandó el agente (queda el último por agente y serie). */
+export async function guardarDiagnostico(db, agente, d) {
+  const eqs = await equiposDelCliente(db, agente.cliente_id, hoyBA().slice(0, 7));
+  const eq = eqs.find((e) => normalizarSerie(e.numero_serie) === normalizarSerie(d.serie)) ?? null;
+  await db('diagnosticos_equipo').where({ agente_id: agente.id, serie: d.serie ?? null }).del();
+  const [id] = await db('diagnosticos_equipo').insert({
+    agente_id: agente.id, cliente_id: agente.cliente_id, equipo_id: eq?.equipo_id ?? null, serie: d.serie ?? null, ip: d.ip ?? null,
+    marca: d.marca ?? null, modelo: d.modelo ?? null, motivos: d.motivos.join(','), version: agente.version ?? null, datos: JSON.stringify(d.datos),
+  });
+  return { id: typeof id === 'object' ? id.id : id, de_justprint: Boolean(eq) };
+}
+
+/** El diagnóstico en texto, para descargarlo. */
+export function diagnosticoEnTexto(x) {
+  const datos = json(x.datos, {});
+  return [
+    `Diagnóstico de ${[x.marca, x.modelo].filter(Boolean).join(' ') || 'impresora'} · serie ${x.serie ?? '?'} · IP ${x.ip ?? '?'}`,
+    `Recibido: ${String(x.created_at).slice(0, 19)} · agente ${x.version ?? '?'} · falta: ${x.motivos.replace('sin_toner', 'toner').replace('sin_contadores', 'contadores')}`,
+    '',
+    ...Object.entries(datos).map(([k, v]) => `${k} = ${typeof v === 'string' ? v : JSON.stringify(v)}`),
+    '',
+  ].join('\n');
+}
+
 /**
  * Días que le quedan a un insumo según cómo bajó en los últimos 30 días. Se toma el tramo desde el último cambio
  * (si el nivel subió, se repuso: el cálculo arranca de ahí). null si no hay suficiente historia o no baja.
@@ -103,6 +136,7 @@ export async function panelMonitoreo(db, { clientes = null, hoy = hoyBA() } = {}
       .map((x) => ({ ...x, fecha: aDia(x.fecha), insumos: json(x.insumos, []), errores: json(x.errores, []) }));
     const ultimaDelCliente = estados.reduce((m, x) => (x.fecha > m ? x.fecha : m), '');
     const lecturas = (await db('lecturas_contador').whereIn('equipo_id', ids).orderBy('fecha').orderBy('id')).map((l) => ({ ...l, fecha: aDia(l.fecha), per: periodoDeLectura(l) }));
+    const diags = await db('diagnosticos_equipo').whereIn('equipo_id', ids).orderBy('id', 'desc').select('id', 'equipo_id', 'created_at', 'motivos');
     const tickets = await db('tickets').whereIn('equipo_id', ids).whereNull('deleted_at').whereIn('estado', ABIERTOS).select('id', 'numero', 'tipo', 'equipo_id', 'asunto');
     for (const e of eqs) {
       const hist = estados.filter((x) => x.equipo_id === e.equipo_id);
@@ -135,6 +169,7 @@ export async function panelMonitoreo(db, { clientes = null, hoy = hoyBA() } = {}
         contador: u ? { negro: u.contador_negro, color: u.contador_color, total: contadorTotal(u), fecha: u.fecha } : null, paginas,
         avisos: g.avisos_cliente || g.avisos_equipos.has(e.equipo_id), avisos_propio: g.avisos_equipos.has(e.equipo_id),
         cierre: { periodo: cierre, cargada }, ticket: tickets.find((t) => t.equipo_id === e.equipo_id) ?? null, alertas,
+        faltan: datosFaltantes(u), diagnostico: (({ id, created_at: c } = {}) => (id ? { id, fecha: aDia(c) } : null))(diags.find((x) => x.equipo_id === e.equipo_id)),
       });
     }
   }
