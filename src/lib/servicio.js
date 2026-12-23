@@ -2,7 +2,7 @@
 import { cargarFeriados, deSql, horasHabiles } from './sla.js';
 
 const r1 = (n) => Math.round((n + Number.EPSILON) * 10) / 10;
-const mesBA = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 7);
+export const mesBA = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 7);
 const MIN_MUESTRA = 5;
 
 function resumen(filas, feriados) {

@@ -1,6 +1,6 @@
 // Equipos y negocio: el costo de cada equipo y la pestaña "Equipos" de la ficha del cliente, con el evolutivo de contadores.
 export function crearEquiposNegocio(U) {
-  const { h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso, navegar } = U;
+  const { h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso, navegar, graficos } = U;
   const usd2 = (n) => `USD ${Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const num = (n) => (n == null ? '—' : Number(n).toLocaleString('es-AR'));
   const ERR = { sin_costo: 'Primero cargá el costo del equipo.', sin_cliente: 'El equipo no está instalado en ningún cliente.', ya_imputado: 'Este equipo ya está cargado en el negocio de ese cliente.', sin_cotizacion: 'No hay cotización del dólar cargada para convertir los pesos.' };
@@ -50,21 +50,19 @@ export function crearEquiposNegocio(U) {
       const [d, rev] = await Promise.all([api(`/api/flota${mes ? `?mes=${mes}` : ''}`), api('/api/flota/revision').catch(() => null)]);
       mes = d.mes; sel.value = d.mes;
       const kpi = (r, v, nota) => h('div', { class: 'tarjeta kpi' }, h('div', { class: 'rotulo' }, r), h('div', { class: 'valor' }, v), nota && h('div', { class: 'nota' }, nota));
-      const max = Math.max(1, ...d.serie.map((x) => x.usd));
-      const barras = h('div', { class: 'flota-barras', role: 'img', 'aria-label': 'Costo de flota de los últimos 12 meses' }, d.serie.map((x) => h('div', { class: 'flota-col', title: `${nombreMes(x.mes)}: ${usd2(x.usd)}` }, h('i', { style: `height:${Math.round((x.usd / max) * 100)}%` }), h('span', null, nombreMes(x.mes).slice(0, 3)))));
       const grupos = (rev ? [['sin_costo', 'Equipos sin costo cargado', 'No suman costo a ningún negocio hasta que les cargues el valor.', (x) => h('span', null, x.equipo, h('div', { class: 'apoyo' }, x.cliente ? `En ${x.cliente}` : x.estado))],
         ['fechas', 'Fechas que no cierran', 'La amortización arranca en la fecha de instalación o de compra: conviene que sean las reales.', (x) => h('span', null, x.equipo, h('div', { class: 'apoyo' }, `${x.cliente ? `${x.cliente} · ` : ''}${x.problema}`))],
         ['duplicados', 'Costo del equipo contado dos veces', 'El costo del equipo ya se reparte mes a mes; un costo suelto del mismo equipo lo suma otra vez.', (x) => h('span', null, x.equipo, h('div', { class: 'apoyo' }, `${x.cliente ? `${x.cliente} · ` : ''}${x.problema}`))],
         ['estados', 'Estados que no coinciden', 'El estado del equipo y su asignación tienen que decir lo mismo.', (x) => h('span', null, x.equipo, h('div', { class: 'apoyo' }, x.problema))]] : []);
       vaciar(cuerpo).append(
-        h('div', { class: 'rejilla negocio-kpis' }, kpi('Costo de flota del mes', usd2(d.total), 'Se suma al costo total del negocio, aparte de los clientes'), kpi('Equipos sin cliente', `${d.equipos_deposito} + ${d.equipos_taller}`, 'En depósito y en taller: siguen amortizando mientras esperan'), kpi('Pérdidas del mes', usd2(d.perdidas), 'Bajas con valor por amortizar')),
-        h('div', { class: 'tarjeta' }, h('h2', null, 'Últimos 12 meses'), barras),
-        h('div', { class: 'tarjeta' }, h('h2', null, `Detalle de ${nombreMes(d.mes)}`),
-          d.detalle.length ? h('ul', { class: 'lista' }, d.detalle.map((x) => h('li', null, h('span', null, x.concepto, h('div', { class: 'apoyo' }, x.tipo === 'perdida' ? `Baja del ${fecha(x.fecha)}` : (x.estado === 'reparacion' ? 'En taller' : x.estado === 'deposito' ? 'En depósito' : 'Mes sin cliente'))), h('b', null, usd2(x.usd)))))
-            : h('p', { class: 'apoyo' }, 'Este mes la flota no cargó costos.')),
-        rev ? h('div', { class: 'carril' }, h('h2', null, 'Control de datos'), h('p', null, rev.total ? `${rev.total} cosas para revisar antes de confiar en la amortización.` : 'Todo en orden: costos, fechas y estados cierran.')) : null,
-        ...grupos.filter(([k]) => rev[k].length).map(([k, t, ayuda, fila]) => h('div', { class: 'tarjeta' }, h('h3', null, `${t} (${rev[k].length})`), h('p', { class: 'apoyo' }, ayuda),
-          h('ul', { class: 'lista' }, rev[k].map((x) => h('li', null, fila(x), h('a', { href: `#/equipos/${x.equipo_id}` }, 'Abrir'))))))
+        h('div', { class: 'rejilla negocio-kpis' }, kpi('Costo de flota del mes', usd2(d.total), 'Aparte de lo que se carga a cada cliente'), kpi('Equipos sin cliente', `${d.equipos_deposito} + ${d.equipos_taller}`, 'En depósito y en taller'), kpi('Pérdidas del mes', usd2(d.perdidas), 'Bajas con valor por amortizar')),
+        h('div', { class: 'rejilla dos-iguales sueltas', style: 'margin-top:16px' }, h('div', { class: 'tarjeta grafico' }, h('h2', null, 'Últimos 12 meses, en USD'), d.serie.some((x) => x.usd > 0) ? graficos.barras(d.serie.map((x) => ({ periodo: x.mes, usd: x.usd })), [{ clave: 'usd', nombre: 'Flota (USD)', color: 'var(--serie-3)' }], { etiqueta: 'Costo de flota por mes' }) : h('p', { class: 'apoyo' }, 'Sin costos de flota en este período.')),
+          h('div', { class: 'tarjeta' }, h('h2', null, `Detalle de ${nombreMes(d.mes)}`),
+            d.detalle.length ? h('ul', { class: 'lista' }, d.detalle.map((x) => h('li', null, h('span', null, x.concepto, h('div', { class: 'apoyo' }, x.tipo === 'perdida' ? `Baja del ${fecha(x.fecha)}` : (x.estado === 'reparacion' ? 'En taller' : x.estado === 'deposito' ? 'En depósito' : 'Mes sin cliente'))), h('b', null, usd2(x.usd)))))
+              : h('p', { class: 'apoyo' }, 'Este mes la flota no cargó costos.'))),
+        ...(rev ? [h('div', { class: 'tarjeta' }, h('h2', null, 'Control de datos'), h('p', { class: 'apoyo' }, rev.total ? `${rev.total} datos para revisar. Hasta corregirlos, la amortización puede no ser real.` : 'Todo en orden: costos, fechas y estados cierran.'),
+          grupos.filter(([k]) => rev[k].length).map(([k, t, ayuda, fila]) => h('details', { class: 'plegable renglon' }, h('summary', null, t, ' ', chip(String(rev[k].length), 'aviso')), h('p', { class: 'apoyo' }, ayuda),
+            h('ul', { class: 'lista' }, rev[k].map((x) => h('li', null, fila(x), h('a', { href: `#/equipos/${x.equipo_id}` }, 'Abrir')))))))] : [])
       );
     };
     sel.addEventListener('change', () => { if (sel.value) { mes = sel.value; cargar().catch(() => vaciar(cuerpo).append(h('div', { class: 'error' }, 'No se pudo cargar la flota.'))); } });

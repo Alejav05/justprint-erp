@@ -3,12 +3,12 @@ import { clientesVisibles } from '../lib/contexto.js';
 import { aDia, hoy } from '../lib/fechas.js';
 import { kpiSla, estadoSla } from '../lib/servicio.js';
 import { aSql, cargarFeriados } from '../lib/sla.js';
+import { porVencer as vencimientos, sumarMeses } from '../lib/direccion.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
 import { stockDe } from './insumos.js';
 
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const ABIERTOS = ['abierto', 'asignado', 'en_curso', 'esperando_cliente'];
-const sumarMeses = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
 
 export default async function rutasTablerosAreas(app, { db }) {
   const auth = requerirSesion(db);
@@ -65,9 +65,7 @@ export default async function rutasTablerosAreas(app, { db }) {
     // Contratos que terminan pronto (inicio + duración).
     const contratos = await db('contratos').whereIn('cliente_id', solo).whereNull('deleted_at').where('estado', 'vigente').whereNotNull('fecha_inicio').whereNotNull('duracion_meses')
       .select('id', 'cliente_id', 'nombre', 'fecha_inicio', 'duracion_meses');
-    const limite = sumarMeses(h, 3);
-    const porVencer = contratos.map((c) => ({ id: c.id, cliente_id: c.cliente_id, cliente: mapa.get(c.cliente_id), contrato: c.nombre, vence: sumarMeses(aDia(c.fecha_inicio), c.duracion_meses) }))
-      .filter((c) => c.vence <= limite).sort((a, b) => a.vence.localeCompare(b.vence)).slice(0, 8);
+    const porVencer = vencimientos(contratos, sumarMeses(h, 3)).slice(0, 8).map((c) => ({ id: c.id, cliente_id: c.cliente_id, cliente: mapa.get(c.cliente_id), contrato: c.nombre, vence: c.vence }));
 
     // Clientes con tickets abiertos (para no llamarlos a ciegas).
     const tk = await db('tickets').whereIn('cliente_id', solo).whereNull('deleted_at').whereIn('estado', ABIERTOS).groupBy('cliente_id').select('cliente_id').count({ n: '*' });
