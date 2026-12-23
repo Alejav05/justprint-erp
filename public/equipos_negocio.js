@@ -73,7 +73,7 @@ export function crearEquiposNegocio(U) {
   }
 
   /* ---------- evolutivo ---------- */
-  const COL_NEGRO = '#0D1B2A'; const COL_COLOR = '#E08A2E';
+  const COL_NEGRO = 'var(--serie-1)'; const COL_COLOR = 'var(--serie-3)';
   const sumar = (equipos, periodo) => { let n = null; let c = null; for (const e of equipos) { const s = e.serie.find((x) => x.periodo === periodo); if (s && s.negro != null) { n = (n ?? 0) + s.negro; c = (c ?? 0) + (s.color ?? 0); } } return n == null ? null : { negro: n, color: c }; };
 
   function grafico(equipos, periodos) {
@@ -84,11 +84,11 @@ export function crearEquiposNegocio(U) {
     const paso = (() => { const c = max / 4; const p = 10 ** Math.floor(Math.log10(c)); return [1, 2, 2.5, 5, 10].map((f) => f * p).find((v) => v >= c); })(); const tope = paso * 4;
     const pw = W - m.i - m.d; const ph = H - m.s - m.b; const y = (v) => m.s + ph * (1 - v / tope); const ancho = pw / datos.length; const bw = Math.min(26, ancho * 0.6);
     const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Páginas impresas por mes, negro y color', style: 'width:100%;height:auto;max-width:760px' });
-    for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: '#E6EDF1' }), h('text', { x: m.i - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': '10', fill: '#5B6B78' }, v >= 1000 ? `${(v / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}k` : String(Math.round(v)))); }
+    for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: 'var(--linea)' }), h('text', { x: m.i - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': '10', fill: 'var(--gris)' }, v >= 1000 ? `${(v / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}k` : String(Math.round(v)))); }
     const cada = Math.max(1, Math.ceil(datos.length / (movil ? 6 : 12)));
     datos.forEach((d, k) => {
       const cx = m.i + k * ancho + ancho / 2;
-      if (k % cada === 0) svg.append(h('text', { x: cx, y: H - 8, 'text-anchor': 'middle', 'font-size': '10', fill: '#5B6B78' }, nombreMes(d.p).slice(0, 3)));
+      if (k % cada === 0) svg.append(h('text', { x: cx, y: H - 8, 'text-anchor': 'middle', 'font-size': '10', fill: 'var(--gris)' }, nombreMes(d.p).slice(0, 3)));
       if (!d.v) return;
       const hn = ph * (d.v.negro / tope); const hc = ph * (d.v.color / tope);
       svg.append(h('rect', { x: cx - bw / 2, y: y(d.v.negro), width: bw, height: hn, fill: COL_NEGRO, rx: 2 }, h('title', null, `${nombreMes(d.p)} · negro: ${num(d.v.negro)} páginas`)));
@@ -112,7 +112,7 @@ export function crearEquiposNegocio(U) {
     const det = h('details', null, h('summary', null, h('a', { href: `#/equipos/${e.equipo_id}` }, h('b', null, `${e.marca} ${e.modelo}`)), ' ', h('span', { class: 'apoyo' }, `${e.numero_serie} · ${e.contrato}`), ' ',
       e.vigente ? null : chip(`Retirado ${fecha(e.hasta)}`, 'mudo'), ' ', h('span', { class: 'apoyo' }, u ? `Contador ${num(u.negro)}${e.tipo === 'color' ? ` / ${num(u.color)}` : ''}` : 'Sin lecturas'), ultimoMes ? h('span', { class: 'apoyo' }, ` · último mes ${num(ultimoMes.negro + ultimoMes.color)} págs.`) : null));
     det.addEventListener('toggle', () => { if (det.open && det.children.length === 1) { det.append(h('div', { style: 'margin:8px 0 12px' }, leyenda(), grafico([e], periodos), tablaMeses([e], periodos) ?? h('div', { class: 'apoyo' }, 'Sin lecturas todavía.'))); } });
-    return h('div', { style: 'padding:6px 0;border-top:1px solid #E6EDF1' }, det);
+    return h('div', { style: 'padding:6px 0;border-top:1px solid var(--linea)' }, det);
   }
 
   /** Pestaña Equipos del cliente: agrupa por local o por contrato, siempre con el total del cliente arriba. */

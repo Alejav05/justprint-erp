@@ -28,7 +28,7 @@ export function crearPortalAdmin(U) {
           const cid = contacto.value ? Number(contacto.value.split('|')[0]) : undefined;
           const r = await api(`/api/clientes/${clienteId}/portal`, { metodo: 'POST', cuerpo: { nombre: nombre.value, email: email.value, ...(cid ? { contacto_id: cid } : {}) } });
           cerrar(); mostrarEnlace(r, `a ${email.value}`, 'Invitación enviada'); alListo();
-        } catch (e) { error.textContent = ERR[e.codigo] || 'No pudimos guardarlo.'; error.classList.remove('oculto'); boton.disabled = false; }
+        } catch (e) { error.textContent = ERR[e.datos?.error] || 'No pudimos guardarlo.'; error.classList.remove('oculto'); boton.disabled = false; }
       } },
       h('p', { class: 'apoyo' }, 'La persona recibe un enlace por mail, entra y elige su contraseña. Solo va a ver lo de este cliente.'),
       d.contactos.length > 0 && h('label', null, 'Elegir de los contactos', contacto), h('label', null, 'Nombre', nombre), h('label', null, 'Mail', email), error, boton);
@@ -41,7 +41,7 @@ export function crearPortalAdmin(U) {
     async function pintar() {
       const d = await api(`/api/clientes/${clienteId}/portal`).catch(() => null);
       if (!d) { caja.replaceChildren(h('p', { class: 'apoyo' }, 'No pudimos cargar los accesos.')); return; }
-      const accion = (texto, fn, cls = 'btn') => h('button', { class: cls, type: 'button', onclick: async (ev) => { ev.currentTarget.disabled = true; try { await fn(); } catch (e) { aviso(ERR[e.codigo] || 'No se pudo completar.'); } pintar(); } }, texto);
+      const accion = (texto, fn, cls = 'btn') => h('button', { class: cls, type: 'button', onclick: async (ev) => { ev.currentTarget.disabled = true; try { await fn(); } catch (e) { aviso(ERR[e.datos?.error] || 'No se pudo completar.'); } pintar(); } }, texto);
       caja.replaceChildren(...[
         h('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap' }, h('h2', { style: 'margin:0' }, 'Acceso al portal del cliente'),
           h('button', { class: 'btn btn-principal', type: 'button', onclick: () => formularioInvitar(clienteId, d, pintar) }, '+ Dar acceso')),

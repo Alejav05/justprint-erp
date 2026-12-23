@@ -134,17 +134,17 @@ export function crearCotizador(U) {
       const izq = 74; const der = 12; const arr = 26; const aba = 26;
       const y = (v) => arr + ((hi - v) / ((hi - lo) || 1)) * (H - arr - aba); const bw = (W - izq - der) / n; const y0 = y(0);
       let t = '';
-      for (const v of new Set([lo, 0, hi])) t += `<line x1="${izq}" x2="${W - der}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#6B7C88' : '#E1E7EC'}" stroke-width="1"/><text x="${izq - 8}" y="${y(v) + 4}" text-anchor="end">${esc(usdF(v, 0))}</text>`;
+      for (const v of new Set([lo, 0, hi])) t += `<line x1="${izq}" x2="${W - der}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? 'var(--gris)' : 'var(--linea)'}" stroke-width="1"/><text x="${izq - 8}" y="${y(v) + 4}" text-anchor="end">${esc(usdF(v, 0))}</text>`;
       serie.forEach((v, i) => {
         const x = izq + i * bw + bw * 0.14; const w = Math.max(1, bw * 0.72); const top = Math.min(y(v), y0); const alto = Math.max(1, Math.abs(y(v) - y0));
-        t += `<rect x="${x}" y="${top}" width="${w}" height="${alto}" rx="2" fill="${v < 0 ? '#CBD8DE' : '#00BCD4'}"><title>Mes ${i + 1}: ${esc(usdF(v, 0))}</title></rect>`;
+        t += `<rect x="${x}" y="${top}" width="${w}" height="${alto}" rx="2" fill="${v < 0 ? 'var(--serie-n)' : 'var(--serie-2)'}"><title>Mes ${i + 1}: ${esc(usdF(v, 0))}</title></rect>`;
       });
       const paso = Math.ceil(n / (W < 520 ? 6 : 12));
       for (let i = 0; i < n; i += paso) t += `<text x="${izq + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${i + 1}</text>`;
       if ((n - 1) % paso) t += `<text x="${izq + (n - 1) * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${n}</text>`;
       if (equilibrio && equilibrio <= n) {
         const x = izq + (equilibrio - 1) * bw + bw / 2; const fin = x > W * 0.7;
-        t += `<line x1="${x}" x2="${x}" y1="${arr - 14}" y2="${H - aba}" stroke="#0D1B2A" stroke-width="2" stroke-dasharray="4 3"/><text x="${x + (fin ? -8 : 8)}" y="${arr - 4}" text-anchor="${fin ? 'end' : 'start'}" class="fuerte">Break even: mes ${equilibrio}</text>`;
+        t += `<line x1="${x}" x2="${x}" y1="${arr - 14}" y2="${H - aba}" stroke="var(--serie-1)" stroke-width="2" stroke-dasharray="4 3"/><text x="${x + (fin ? -8 : 8)}" y="${arr - 4}" text-anchor="${fin ? 'end' : 'start'}" class="fuerte">Break even: mes ${equilibrio}</text>`;
       }
       svg.innerHTML = t;
     }

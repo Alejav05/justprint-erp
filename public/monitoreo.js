@@ -3,7 +3,7 @@
 export function crearMonitoreo(U) {
   const { h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso, fecha } = U;
   const num = (n) => Number(n ?? 0).toLocaleString('es-AR');
-  const COLOR = { negro: 'var(--navy)', cian: '#00A9E0', magenta: '#E0287A', amarillo: '#F2C230' };
+  const COLOR = { negro: 'var(--tinta)', cian: '#00A9E0', magenta: '#E0287A', amarillo: '#F2C230' };
   const NOMBRE_TIPO = { toner: 'Toner', tinta: 'Tinta', tambor: 'Tambor', fusor: 'Fusor', residuos: 'Residuos', revelador: 'Revelador', transferencia: 'Transferencia' };
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const nombreMes = (p) => (p ? MESES[Number(p.slice(5, 7)) - 1] : null);
@@ -13,8 +13,7 @@ export function crearMonitoreo(U) {
 
   async function vistaMonitoreo(destino) {
     const cuerpo = h('div');
-    agregar(destino, [encabezado('Monitoreo de equipos', 'Estado de los equipos de JustPrint en cada cliente, leído todos los días por los agentes: insumos, errores, conexión y contadores del día. Es solo para seguimiento: lo que se factura sale de la toma de fin de mes en Contadores.',
-      h('a', { class: 'btn', href: '#/contadores/agentes' }, 'Agentes')), cuerpo]);
+    agregar(destino, [encabezado('Monitoreo de equipos', 'Estado de los equipos de JustPrint en cada cliente, leído todos los días por los agentes: insumos, errores, conexión y contadores del día. Es solo para seguimiento: lo que se factura sale de la toma de fin de mes en Contadores.'), cuerpo]);
     let datos = null; let vista = 'ins'; let filtro = 'todos'; let abiertos = null;
     const q = h('input', { type: 'search', placeholder: 'Buscar cliente, modelo o serie', 'aria-label': 'Buscar', style: 'flex:1 1 240px;max-width:none' });
     q.addEventListener('input', () => pintarLista());
@@ -25,7 +24,7 @@ export function crearMonitoreo(U) {
       datos = await api('/api/monitoreo').catch(() => null);
       vaciar(cuerpo);
       if (!datos) { cuerpo.append(h('div', { class: 'vacio' }, 'No se pudo cargar el monitoreo.')); return; }
-      if (!datos.clientes.length) { cuerpo.append(h('div', { class: 'tarjeta vacio' }, 'Todavía no hay clientes con agente. Se da de alta en Contadores › Toma automática.')); return; }
+      if (!datos.clientes.length) { cuerpo.append(h('div', { class: 'tarjeta vacio' }, 'Todavía no hay clientes con agente. Se da de alta en Toma automática.')); return; }
       if (!abiertos) abiertos = new Set(datos.clientes.filter((c) => c.equipos.some(atender) || c.agentes.some((a) => a.caido)).map((c) => c.cliente_id));
       pintar();
     }

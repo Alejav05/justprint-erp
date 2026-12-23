@@ -15,8 +15,7 @@ export function crearConfiguracion(U) {
   async function vistaConfiguracion(destino, tab = 'valores') {
     const pestanas = [['valores', 'Valores'], ['modulos', 'Módulos'], ['roles', 'Roles y permisos'], ['importar', 'Importar planilla']];
     const cuerpo = h('div');
-    agregar(destino, [encabezado('Configuración', 'Todo lo que se puede ajustar del sistema, en un solo lugar.',
-      h('div', { class: 'acciones' }, h('a', { class: 'btn', href: '#/usuarios' }, 'Usuarios'), h('a', { class: 'btn', href: '#/alertas' }, 'Alertas'), h('a', { class: 'btn', href: '#/auditoria' }, 'Auditoría'))),
+    agregar(destino, [encabezado('Configuración', 'Todo lo que se puede ajustar del sistema, en un solo lugar.'),
     h('div', { class: 'pestanas' }, pestanas.map(([k, t]) => h('button', { type: 'button', class: k === tab ? 'activa' : '', onclick: () => { location.hash = `#/configuracion/${k}`; } }, t))), cuerpo]);
     if (tab === 'importar') return importar(cuerpo);
     const [cfg, perm] = await Promise.all([api('/api/admin/config'), tab === 'roles' ? api('/api/admin/permisos') : null]);

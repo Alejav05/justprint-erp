@@ -35,8 +35,7 @@ export function crearContadores(U) {
     let datos = null; const errores = new Map(); const equipoPorId = new Map(); const facturadoPorEquipo = new Map();
 
     agregar(destino, [
-      encabezado('Contadores', 'Toma mensual por cliente. Se carga a fin de mes o la primera semana del siguiente y alimenta la factura de ese mes.',
-        h('a', { class: 'btn', href: '#/contadores/agentes' }, 'Toma automática')),
+      encabezado('Contadores', 'Toma mensual por cliente. Se carga a fin de mes o la primera semana del siguiente y alimenta la factura de ese mes.'),
       avisoRevisar,
       h('div', { class: 'tarjeta herramientas', style: 'display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end' },
         h('label', null, 'Período a facturar ', per),
@@ -181,8 +180,7 @@ export function crearContadores(U) {
     const puedeAdministrar = puede('contadores.agentes'); const puedeRevisar = puede('contadores.cargar');
     const bandeja = h('div'); const lista = h('div'); const alta = h('div'); const recibidas = h('div'); const parque = h('div');
     agregar(destino, [
-      encabezado('Toma automática de contadores', 'Un agente instalado en la red de cada cliente lee los contadores por SNMP a fin de mes y los manda acá. Las lecturas normales entran solas; las dudosas esperan revisión.',
-        h('a', { class: 'btn', href: '#/contadores' }, 'Volver a Contadores')),
+      encabezado('Toma automática de contadores', 'Un agente instalado en la red de cada cliente lee los contadores por SNMP a fin de mes y los manda acá. Las lecturas normales entran solas; las dudosas esperan revisión.'),
       bandeja, lista, parque, recibidas, alta]);
 
     async function pintarBandeja() {
@@ -345,8 +343,7 @@ export function crearContadores(U) {
   async function vistaOtras(destino) {
     const ALTO = 5000;
     const cuerpo = h('div');
-    agregar(destino, [encabezado('Otras impresoras en los clientes', 'Equipos que los agentes encontraron en la red de cada cliente y que no son de JustPrint: propios del cliente o de otro proveedor. Los clientes que más imprimen aparecen primero.',
-      h('a', { class: 'btn', href: '#/contadores/agentes' }, 'Volver a Toma automática')), cuerpo]);
+    agregar(destino, [encabezado('Otras impresoras en los clientes', 'Equipos que los agentes encontraron en la red de cada cliente y que no son de JustPrint: propios del cliente o de otro proveedor. Los clientes que más imprimen aparecen primero.'), cuerpo]);
     cuerpo.append(cargando());
     const filas = await api('/api/contadores/parque').catch(() => null);
     vaciar(cuerpo);
@@ -363,8 +360,8 @@ export function crearContadores(U) {
     const volumen = (eqs) => eqs.reduce((a, e) => a + (e.paginas_por_mes ?? 0), 0);
     const total = volumen(filas);
     const porMarca = [...filas.reduce((m, e) => m.set(marcaDe(e), (m.get(marcaDe(e)) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
-    const PALETA = ['#00BCD4', '#0D1B2A', '#2FB37A', '#F0B429', '#E5484D', '#7A4FBF', '#007E8C', '#6B7C88'];
-    const colorMarca = new Map(porMarca.map(([m], i) => [m, m === 'Sin marca' ? '#B5C2CC' : PALETA[i % PALETA.length]]));
+    const PALETA = ['var(--serie-2)', 'var(--serie-1)', 'var(--v)', '#F0B429', '#E5484D', '#7A4FBF', '#007E8C', 'var(--gris)'];
+    const colorMarca = new Map(porMarca.map(([m], i) => [m, m === 'Sin marca' ? 'var(--serie-n)' : PALETA[i % PALETA.length]]));
     const kpi = (rotulo, valor, nota) => h('div', { class: 'tarjeta kpi' }, h('div', { class: 'rotulo' }, rotulo), h('div', { class: 'valor' }, valor), nota && h('div', { class: 'nota' }, nota));
     const TIPO = { color: 'Color', mono: 'Monocromo', nd: 'Sin confirmar' };
     const tipoDe = (e) => (e.es_color === true ? 'color' : e.es_color === false ? 'mono' : 'nd');

@@ -66,7 +66,7 @@ export function crearContratos(U) {
 
   /* ---------- alta ---------- */
   async function vistaNuevoContrato(destino, clienteInicial) {
-    const [cl, ent] = await Promise.all([api('/api/clientes?limite=100'), api('/api/entidades-facturantes')]); const cot = {};
+    const [cl, ent, cot] = await Promise.all([api('/api/clientes?limite=100'), api('/api/entidades-facturantes'), api('/api/cotizacion').catch(() => ({}))]);
     const previo = estado.nuevoContrato; estado.nuevoContrato = null; let moneda = 'USD'; let estadoNuevo = 'vigente';
     const cliente = h('select', { id: 'k-cli' }, h('option', { value: '' }, 'Elegí un cliente'), cl.clientes.map((c) => h('option', { value: c.id, selected: String(c.id) === String(clienteInicial) }, c.nombre_comercial || c.razon_social)));
     const sede = h('select', { id: 'k-sede' }, h('option', { value: '' }, 'Sin sede específica'));
@@ -90,7 +90,7 @@ export function crearContratos(U) {
     function pintarResumen() {
       const a = Number(abono.value) || 0; const fin = ini.value && dur.value ? sumarMeses(ini.value, Number(dur.value)) : null; const v = Number(cot.valor) || null;
       vaciar(resumen).append(h('h3', null, 'Cómo queda'),
-        h('div', { class: 'hechos', style: 'grid-template-columns:1fr 1fr;margin-top:0' }, h('div', null, 'Abono mensual', h('b', null, monto(a, moneda))), h('div', null, 'Referencia en dólares', h('b', null, moneda === 'USD' ? usd2(a) : 'Se calcula al guardar')),
+        h('div', { class: 'hechos', style: 'grid-template-columns:1fr 1fr;margin-top:0' }, h('div', null, 'Abono mensual', h('b', null, monto(a, moneda))), h('div', null, 'Referencia en dólares', h('b', null, moneda === 'USD' ? usd2(a) : v ? usd2(a / v) : 'Se calcula al guardar')),
           h('div', null, 'Empieza', h('b', null, fecha(ini.value))), h('div', null, 'Termina', h('b', null, fin ? fecha(fin) : 'Sin fecha de fin'))),
         h('p', { class: 'apoyo', style: 'margin:12px 0 0' }, noFact.checked ? 'Se presta el servicio sin facturar: no entra en la facturación del mes.' : 'Cuando esté vigente y tenga equipos instalados, entra en la liquidación del mes.'));
     }
