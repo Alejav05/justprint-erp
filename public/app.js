@@ -49,9 +49,9 @@ function h(tag, attrs, ...hijos) {
 /** Cajón lateral para formularios y detalles. `cuerpo(cerrar)` devuelve el contenido. */
 function cajonLateral(titulo, cuerpo) {
   const previo = document.activeElement; const velo = h('div', { class: 'cajon-velo' }); const el = h('aside', { class: 'cajon', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo });
-  const cerrar = () => { velo.remove(); el.remove(); document.removeEventListener('keydown', tecla); document.body.style.overflow = ''; previo?.focus?.(); };
+  const cerrar = () => { velo.remove(); el.remove(); document.removeEventListener('keydown', tecla); window.removeEventListener('hashchange', cerrar); document.body.style.overflow = ''; previo?.focus?.(); };
   const tecla = (ev) => { if (ev.key === 'Escape') cerrar(); };
-  velo.addEventListener('click', cerrar); document.addEventListener('keydown', tecla); document.body.style.overflow = 'hidden';
+  velo.addEventListener('click', cerrar); document.addEventListener('keydown', tecla); window.addEventListener('hashchange', cerrar); document.body.style.overflow = 'hidden'; // con el botón atrás del celular también se cierra
   el.append(h('div', { class: 'cajon-cab' }, h('h2', null, titulo), h('button', { class: 'cajon-cerrar', type: 'button', 'aria-label': 'Cerrar', onclick: cerrar }, h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: 'M6 6l12 12M18 6L6 18' })))), h('div', { class: 'cajon-cuerpo' }, cuerpo(cerrar)));
   document.body.append(velo, el); el.querySelector('input,select,textarea,button.btn')?.focus(); return cerrar;
 }
@@ -114,7 +114,7 @@ Object.assign(ICONOS, {
 });
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.23.5'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.23.6'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const PRONTO = {};
 
 /* ---------- ingreso ---------- */
@@ -516,7 +516,7 @@ async function vistaFinanzas(destino) {
       kpiTarjeta('Borradores por emitir', String(borr.total), null, borr.total ? 'alerta' : '', '#/facturacion/facturas'), kpiTarjeta('Por cobrar', usd(cob.resumen.total_usd), `${cob.resumen.rojo.n} muy vencida${cob.resumen.rojo.n === 1 ? '' : 's'} · ${cob.resumen.amarillo.n} vencida${cob.resumen.amarillo.n === 1 ? '' : 's'}`, cob.resumen.rojo.n > 0 ? 'alerta' : '', '#/cobranzas')),
     h('div', { class: 'rejilla dos-iguales' },
       h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Falta cargar contadores'), incompletos.length ? h('ul', { class: 'lista' }, incompletos.map((f) => h('li', null, h('div', null, h('b', null, f.cliente), h('div', { class: 'apoyo' }, f.contrato)), chip('Sin lectura', 'aviso')))) : h('div', { class: 'vacio' }, 'Todos los contratos tienen lecturas.')),
-      h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para reclamar primero'), cob.items.filter((x) => x.color !== 'verde').length ? h('ul', { class: 'lista' }, cob.items.filter((x) => x.color !== 'verde').slice(0, 6).map((x) => h('li', null, h('div', null, h('b', null, x.cliente), h('div', { class: 'apoyo' }, `${nombreMes(x.periodo)} · venció hace ${x.dias_vencida} día${x.dias_vencida === 1 ? '' : 's'}`)), h('span', null, chip(x.color === 'rojo' ? 'Muy vencida' : 'Vencida', x.color), ' ', h('b', null, usd(x.saldo_usd)))))) : h('div', { class: 'vacio' }, 'Nada vencido. Todo dentro del plazo.')))]);
+      h('div', { class: 'tarjeta' }, h('p', { class: 'etiqueta' }, 'Para reclamar primero'), cob.items.filter((x) => x.color !== 'verde').length ? h('ul', { class: 'lista' }, cob.items.filter((x) => x.color !== 'verde').slice(0, 6).map((x) => h('li', null, h('div', null, h('b', null, x.cliente), h('div', { class: 'apoyo' }, `${nombreMes(x.periodo)} · venció hace ${x.dias_vencida} día${x.dias_vencida === 1 ? '' : 's'}`)), h('span', { class: 'monto-chip' }, chip(x.color === 'rojo' ? 'Muy vencida' : 'Vencida', x.color), h('b', null, usd(x.saldo_usd)))))) : h('div', { class: 'vacio' }, 'Nada vencido. Todo dentro del plazo.')))]);
 }
 
 async function vistaInicio(destino, param) {
@@ -1527,7 +1527,7 @@ async function navegar() {
     vaciar(destino).append(...(secciones ? [secciones] : []), ...nuevo.childNodes);
     destino.removeAttribute('aria-busy');
     if (secciones) secciones.scrollLeft = (secciones.querySelector('[aria-current]')?.offsetLeft ?? 0) - secciones.offsetLeft - 40; // en el celular, que se vea la pestaña activa
-    const ficha = destino.querySelector('.pestanas-ficha'); const activa = ficha?.querySelector('.activa'); if (activa) ficha.scrollLeft = activa.offsetLeft - ficha.offsetLeft - 40;
+    const ficha = destino.querySelector('.pestanas'); const activa = ficha?.querySelector('.activa'); if (activa) ficha.scrollLeft = activa.offsetLeft - ficha.offsetLeft - 40;
     if (!misma) window.scrollTo(0, zoom && !param ? estado.alturaTablero ?? 0 : 0); // al guardar algo en la misma pantalla, queda donde estaba
   };
   document.title = titulo ? `${titulo.textContent} · JustPrint` : 'JustPrint ERP';
