@@ -22,6 +22,7 @@ export const GRUPOS = [
     { ruta: 'contadores/otras', texto: 'Impresoras de otros', permiso: 'contadores.ver' },
     { ruta: 'contadores/agentes', texto: 'Toma automática', permiso: 'contadores.ver' }] },
   { clave: 'facturacion', texto: 'Facturación', pantallas: [
+    { ruta: 'cierre', texto: 'Cierre de mes', permiso: 'facturas.emitir', modulo: 'facturacion' },
     { ruta: 'facturacion', texto: 'Facturación', permiso: 'importes.ver' },
     { ruta: 'cobranzas', texto: 'Cobranzas', alguno: ['cobranzas.gestionar', 'cobranzas.escaladas'] },
     { ruta: 'ajustes-ipc', texto: 'Ajustes por IPC', permiso: 'importes.ver', modulo: 'facturacion' }] },

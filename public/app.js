@@ -15,6 +15,9 @@ import { crearPortalAdmin } from './portal_admin.js';
 import { crearColumnas, crearGraficos } from './graficos.js';
 import { crearEvolucion } from './evolucion.js';
 import { crearFichaEquipo } from './equipo.js';
+import { crearFormularios } from './formulario.js';
+import { crearFactura } from './factura.js';
+import { crearCierre } from './cierre.js';
 import { crearBuscador } from './buscador.js';
 import { crearEdicion } from './editar.js';
 import { crearFichaCliente } from './ficha_cliente.js';
@@ -110,7 +113,7 @@ Object.assign(ICONOS, {
 });
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.23.3'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.23.4'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const PRONTO = {};
 
 /* ---------- ingreso ---------- */
@@ -507,7 +510,7 @@ async function vistaFinanzas(destino) {
   const [liq, cob, borr] = await Promise.all([api(`/api/facturacion/liquidacion?periodo=${periodo}`), api('/api/cobranzas/semaforo'), api('/api/facturas?estado=borrador')]);
   const listos = liq.filas.filter((f) => f.estado === 'completo' && !f.factura_id); const incompletos = liq.filas.filter((f) => f.estado === 'incompleto' && !f.factura_id);
   const usdListos = listos.filter((f) => !f.interno).reduce((s, f) => s + (f.neto_usd || 0), 0);
-  agregar(destino, [encabezado(`Hola, ${estado.me.nombre.split(' ')[0]}`, `Facturación y cobranzas · liquidación de ${nombreMes(periodo)} · USD netos`, h('div', { class: 'acciones' }, h('a', { class: 'btn btn-principal', href: '#/facturacion/liquidacion' }, 'Ir a liquidar'))),
+  agregar(destino, [encabezado(`Hola, ${estado.me.nombre.split(' ')[0]}`, `Facturación y cobranzas · liquidación de ${nombreMes(periodo)} · USD netos`, h('div', { class: 'acciones' }, h('a', { class: 'btn btn-principal', href: '#/cierre' }, 'Ir al cierre de mes'))),
     h('div', { class: 'rejilla kpis' }, kpiTarjeta('Listos para facturar', String(listos.length), usd(usdListos), '', '#/facturacion/liquidacion'), kpiTarjeta('Faltan lecturas', String(incompletos.length), null, incompletos.length ? 'alerta' : '', '#/facturacion/liquidacion'),
       kpiTarjeta('Borradores por emitir', String(borr.total), null, borr.total ? 'alerta' : '', '#/facturacion/facturas'), kpiTarjeta('Por cobrar', usd(cob.resumen.total_usd), `${cob.resumen.rojo.n} muy vencida${cob.resumen.rojo.n === 1 ? '' : 's'} · ${cob.resumen.amarillo.n} vencida${cob.resumen.amarillo.n === 1 ? '' : 's'}`, cob.resumen.rojo.n > 0 ? 'alerta' : '', '#/cobranzas')),
     h('div', { class: 'rejilla dos-iguales' },
@@ -1314,6 +1317,7 @@ Object.assign(ERRORES, {
   factura_no_cobrable: 'Esa factura no admite cobros.', moneda_distinta: 'El cobro tiene que ser en la misma moneda de la factura.', supera_saldo: 'El importe supera el saldo de la factura.',
   fecha_futura: 'La fecha no puede ser futura.', no_se_puede_anular: 'Esa factura no se puede anular.', aplicado_supera_cobro: 'Lo aplicado supera el importe del cobro.',
   contrato_invalido: 'El contrato no es de ese cliente.', factura_invalida: 'La factura no corresponde a ese cliente.', sin_items: 'Agregá al menos un renglón.',
+  cobro_repartido: 'Este cobro está repartido o tiene saldo a favor: para cambiar el importe, borralo y cargalo de nuevo.',
 });
 const ESTADO_FACTURA = { borrador: ['Borrador', 'info'], emitida: ['Emitida', 'aviso'], cobrada_parcial: ['Cobro parcial', 'aviso'], cobrada: ['Cobrada', 'ok'], anulada: ['Anulada', 'mudo'] };
 const chipFactura = (f) => h('span', null, chip(...(ESTADO_FACTURA[f.estado] ?? [f.estado, 'mudo'])), f.clase === 'interno' && [' ', chip('Sin comprobante', 'mudo')]);
@@ -1422,129 +1426,6 @@ async function tabFacturas(dest, cliente = null) {
   await cargar();
 }
 
-async function vistaFactura(destino, id) {
-  const f = await api(`/api/facturas/${id}`).catch((x) => { if (x.estado === 404) return null; throw x; });
-  if (!f) { destino.append(h('div', { class: 'tarjeta vacio' }, h('b', null, 'No encontramos esa factura'), h('a', { href: '#/facturacion/facturas' }, 'Volver'))); return; }
-  const edita = puede('facturas.emitir'); const borrador = f.estado === 'borrador'; const porCobrar = f.estado === 'emitida' || f.estado === 'cobrada_parcial';
-  const cli = f.cliente.nombre_comercial || f.cliente.razon_social; const recargar = () => navegar();
-  const titulo = f.numero ? `Factura ${f.numero}` : borrador ? 'Borrador de factura' : f.clase === 'interno' ? 'Cuenta sin comprobante' : 'Factura';
-  const delItem = (it) => h('button', { type: 'button', class: 'rapido', 'aria-label': 'Quitar renglón', onclick: async () => { await api(`/api/facturas/${f.id}/items/${it.id}`, { metodo: 'DELETE' }); recargar(); } }, '✕');
-  destino.append(h('a', { href: '#/facturacion/facturas', class: 'apoyo no-imprimir' }, '← Facturas'), encabezado(titulo, h('span', null, puede('clientes.ver') ? h('a', { href: `#/clientes/${f.cliente.id}/facturas` }, cli) : cli, ` · ${nombreMes(f.periodo)}${f.contrato ? ` · ${f.contrato}` : ''}`), chipFactura(f)),
-    h('div', { class: 'tarjeta' }, h('dl', { class: 'datos' },
-      h('div', null, h('dt', null, 'Cliente'), h('dd', null, `${cli}${f.cliente.cuit ? ` · ${f.cliente.cuit}` : ''}`)),
-      h('div', null, h('dt', null, 'Emisor'), h('dd', null, f.entidad ? `${f.entidad.razon_social} · ${f.entidad.cuit}` : 'Sin comprobante', edita && !borrador && f.estado !== 'anulada' && (() => {
-        const sel = h('select', { 'aria-label': 'Emisor' }, h('option', { value: '' }, f.entidad ? 'Cambiar emisor…' : 'Asignar emisor…'));
-        api('/api/entidades-facturantes').then((x) => x.items.forEach((e) => sel.append(h('option', { value: e.id }, e.razon_social))));
-        sel.onchange = async () => { if (!sel.value) return; try { await api(`/api/facturas/${f.id}/emisor`, { metodo: 'PATCH', cuerpo: { entidad_facturante_id: Number(sel.value) } }); recargar(); } catch { sel.value = ''; } };
-        return h('div', { class: 'no-imprimir' }, sel);
-      })())),
-      h('div', null, h('dt', null, 'Emisión'), h('dd', null, f.fecha_emision ? `${fecha(f.fecha_emision)}${f.fecha_emision_estimada ? ' (estimada)' : ''}` : '—')),
-      f.vencimiento && h('div', null, h('dt', null, 'Vencimiento'), h('dd', null, fecha(f.vencimiento))),
-      f.tipo_cambio && h('div', null, h('dt', null, 'Cotización BNA usada'), h('dd', null, `$ ${f.tipo_cambio.toLocaleString('es-AR')}`))),
-    h('table', { style: 'margin-top:16px' }, h('thead', null, h('tr', null, h('th', null, 'Concepto'), h('th', { class: 'num' }, 'Cant.'), h('th', { class: 'num' }, 'Precio'), h('th', { class: 'num' }, 'Subtotal'), borrador && edita && h('th', null, ''))),
-      h('tbody', null, f.items.map((i) => h('tr', null, h('td', null, i.descripcion, i.bonificacion ? [' ', chip('Bonificación', 'info')] : null), h('td', { class: 'num' }, i.cantidad.toLocaleString('es-AR')), h('td', { class: 'num' }, monto(i.precio_unitario, f.moneda)), h('td', { class: 'num' }, monto(i.subtotal, f.moneda)), borrador && edita && h('td', null, delItem(i)))))),
-    h('div', { style: 'text-align:right;margin-top:12px' }, h('div', null, `Neto ${monto(f.neto, f.moneda)}`), f.iva > 0 && h('div', null, `IVA 21% ${monto(f.iva, f.moneda)}`), h('div', null, h('b', null, `Total ${monto(f.total, f.moneda)}`)),
-      f.neto_usd != null && f.moneda === 'ARS' && h('div', { class: 'apoyo' }, `Equivale a ${usd2(f.neto_usd)} neto`),
-      !borrador && f.estado !== 'anulada' && h('div', { class: 'apoyo' }, `Cobrado ${monto(f.cobrado, f.moneda)} · Saldo ${monto(f.saldo, f.moneda)}`))));
-
-  if (borrador && edita) {
-    const tipo = h('select', { 'aria-label': 'Tipo' }, ['servicio', 'insumo', 'equipo', 'abono', 'excedente', 'otro'].map((t) => h('option', { value: t }, t[0].toUpperCase() + t.slice(1))), h('option', { value: 'bonificacion' }, 'Bonificación / descuento'));
-    const des = h('input', { required: true, maxlength: 200, placeholder: 'Concepto', 'aria-label': 'Concepto' }); const cant = h('input', { type: 'number', step: 'any', min: 0, value: 1, 'aria-label': 'Cantidad' }); const pre = h('input', { type: 'number', step: 'any', min: 0, required: true, placeholder: 'Precio unitario', 'aria-label': 'Precio' });
-    const fe = h('input', { type: 'date', value: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), 'aria-label': 'Fecha de emisión' }); const nu = h('input', { maxlength: 20, placeholder: 'N° de comprobante (opcional)', 'aria-label': 'Número' }); const ve = h('input', { type: 'date', 'aria-label': 'Vencimiento' });
-    destino.append(formularioEnLinea({ titulo: 'Agregar renglón', campos: [h('div', { class: 'dos-col' }, tipo, des), h('div', { class: 'dos-col' }, cant, pre)], boton: 'Agregar',
-      enviar: () => api(`/api/facturas/${f.id}/items`, { metodo: 'POST', cuerpo: { tipo: tipo.value === 'bonificacion' ? 'otro' : tipo.value, ...(tipo.value === 'bonificacion' ? { bonificacion: true } : {}), descripcion: des.value, cantidad: Number(cant.value), precio_unitario: Number(pre.value) } }), alExito: recargar }),
-    h('div', { style: 'height:16px' }),
-    formularioEnLinea({ titulo: f.clase === 'interno' || !f.entidad_facturante_id ? 'Confirmar' : 'Emitir', campos: [h('div', { class: 'dos-col' }, campoF('Fecha de emisión', fe, ''), campoF('Vencimiento (opcional)', ve, '')), nu], boton: 'Emitir',
-      enviar: () => api(`/api/facturas/${f.id}/emitir`, { metodo: 'POST', cuerpo: { fecha_emision: fe.value, ...(nu.value.trim() ? { numero: nu.value.trim() } : {}), ...(ve.value ? { vencimiento: ve.value } : {}) } }), alExito: recargar }),
-    h('div', { class: 'acciones', style: 'margin-top:12px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { if (!window.confirm('¿Eliminar este borrador?')) return; await api(`/api/facturas/${f.id}`, { metodo: 'DELETE' }); location.hash = '#/facturacion/facturas'; } }, 'Eliminar borrador')));
-  }
-
-  if (f.cobros.length) destino.append(h('div', { class: 'tarjeta', style: 'margin-top:16px' }, h('h2', null, 'Cobros'), h('table', null, h('tbody', null, f.cobros.map((c) => h('tr', null, h('td', null, fecha(c.fecha_cobro)), h('td', null, c.medio), h('td', { class: 'apoyo' }, c.referencia ?? ''), h('td', { class: 'num' }, monto(c.importe, f.moneda))))))));
-
-  if (porCobrar && puede('cobros.registrar')) {
-    const fe = h('input', { type: 'date', value: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), 'aria-label': 'Fecha' }); const imp = h('input', { type: 'number', step: '0.01', min: 0, value: f.saldo, required: true, 'aria-label': 'Importe' });
-    const medio = h('select', { 'aria-label': 'Medio' }, ['transferencia', 'efectivo', 'cheque', 'mercadopago', 'otro'].map((m) => h('option', { value: m }, m))); const ref = h('input', { maxlength: 120, placeholder: 'Referencia (opcional)', 'aria-label': 'Referencia' });
-    destino.append(h('div', { style: 'height:16px' }), formularioEnLinea({ titulo: 'Registrar cobro', campos: [h('div', { class: 'dos-col' }, campoF('Fecha', fe, ''), campoF(`Importe (${f.moneda})`, imp, '')), h('div', { class: 'dos-col' }, medio, ref)], boton: 'Registrar cobro',
-      enviar: () => api('/api/cobros', { metodo: 'POST', cuerpo: { cliente_id: f.cliente_id, fecha_cobro: fe.value, medio: medio.value, importe: Number(imp.value), moneda: f.moneda, ...(ref.value.trim() ? { referencia: ref.value.trim() } : {}), aplicaciones: [{ factura_id: f.id, importe: Number(imp.value) }] } }), alExito: recargar }));
-  }
-  if (porCobrar && edita && !f.cobros.length) {
-    const mot = h('input', { required: true, minlength: 3, maxlength: 255, placeholder: 'Motivo de la anulación', 'aria-label': 'Motivo' });
-    destino.append(h('div', { style: 'height:16px' }), formularioEnLinea({ titulo: 'Anular', campos: [mot], boton: 'Anular factura', enviar: () => api(`/api/facturas/${f.id}/anular`, { metodo: 'POST', cuerpo: { motivo: mot.value } }), alExito: recargar }));
-  }
-
-  if (f.envio.aplica) {
-    const e = f.envio; const MANUAL = (quitar) => cajonLateral('Registrar envío manual', (cerrar) => {
-      const fe = h('input', { type: 'date', id: 'env-fecha', value: hoyAR(), max: hoyAR(), required: true }); const nota = h('input', { id: 'env-nota', maxlength: 200, placeholder: 'Ej.: por WhatsApp a Marcela' });
-      return formularioEnLinea({ titulo: 'Envío a mano', campos: [campoF('Fecha en que se envió', fe, 'env-fecha'), campoF('Nota (opcional)', nota, 'env-nota')], boton: 'Registrar envío',
-        enviar: () => api(`/api/facturas/${f.id}/envio-manual`, { metodo: 'POST', cuerpo: { fecha: fe.value, ...(nota.value.trim() ? { nota: nota.value.trim() } : {}) } }), alExito: () => { cerrar(); toast('Envío registrado'); recargar(); } });
-    });
-    const texto = e.estado === 'enviado' ? `Se le envió por mail el ${fecha(e.el)}${e.destinatarios.length ? ` a ${e.destinatarios.join(', ')}` : ''}.`
-      : e.estado === 'manual' ? `Se le envió a mano el ${fecha(e.el)}${e.nota ? ` (${e.nota})` : ''}${e.por ? ` · lo asentó ${e.por}` : ''}.` : 'Todavía no se le envió esta factura al cliente.';
-    destino.append(h('div', { class: 'tarjeta no-imprimir', style: 'margin-top:16px' }, h('h2', null, 'Envío al cliente'),
-      h('div', { style: 'display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, h('div', null, chipEnvio(e.estado), h('p', { class: 'apoyo', style: 'margin-top:8px' }, texto)),
-        edita && h('div', { class: 'acciones' },
-          e.estado === 'pendiente' && h('button', { class: 'btn', type: 'button', onclick: () => MANUAL() }, 'Registrar envío manual'),
-          e.estado === 'manual' && h('button', { class: 'btn', type: 'button', onclick: async () => { if (!window.confirm('¿Quitar el registro de envío manual?')) return; await api(`/api/facturas/${f.id}/envio-manual`, { metodo: 'DELETE' }); toast('Registro quitado'); recargar(); } }, 'Quitar registro')))));
-  }
-
-  if (f.estado !== 'anulada' && (f.comprobante || edita)) {
-    const archivo = h('input', { type: 'file', accept: 'application/pdf,.pdf', 'aria-label': 'Archivo PDF del comprobante' }); const err = h('div', { class: 'error oculto', role: 'alert' });
-    const MSG = { no_es_pdf: 'El archivo no es un PDF.', archivo_muy_grande: 'El PDF pesa más de 10 MB.', archivo_invalido: 'No se pudo leer el archivo.', factura_anulada: 'La factura está anulada.' };
-    const subir = h('button', { class: 'btn btn-principal', type: 'button' }, f.comprobante ? 'Reemplazar PDF' : 'Subir PDF');
-    const avisarChk = h('input', { type: 'checkbox', id: 'avisar-cli', checked: !f.comprobante && f.destinatarios_aviso.length > 0, disabled: !f.destinatarios_aviso.length, style: 'width:auto;min-height:0' });
-    const anexoChk = h('input', { type: 'checkbox', id: 'anexo-cli', checked: Boolean(f.contrato), disabled: !f.contrato, style: 'width:auto;min-height:0' });
-    const ESTADOS_AVISO = { enviado: 'Enviado', error: 'No salió', sin_destinatarios: 'Sin destinatarios', sin_mail: 'Mail sin configurar' };
-    const vista = h('button', { class: 'btn', type: 'button', onclick: async () => {
-      const v = await api(`/api/facturas/${f.id}/aviso`);
-      cajonLateral('Vista previa del mail', () => h('div', null,
-        h('dl', { class: 'datos' }, h('div', null, h('dt', null, 'Para'), h('dd', null, v.para.length ? v.para.join(', ') : 'Nadie: el cliente no tiene un contacto con rol Facturación y mail')),
-          h('div', null, h('dt', null, 'Asunto'), h('dd', null, v.asunto)), h('div', null, h('dt', null, 'Adjuntos'), h('dd', null, v.adjunto ? [v.adjunto, anexoChk.checked && v.anexo ? v.anexo : null].filter(Boolean).join(' · ') : 'Todavía no subiste el PDF'))),
-        h('iframe', { title: 'Vista previa del mail', sandbox: '', srcdoc: `<body style="margin:16px;background:#fff">${v.html}</body>`, style: 'width:100%;height:520px;border:1px solid #ddd;border-radius:8px;background:#fff;margin-top:12px' }),
-        !v.mail_configurado && h('p', { class: 'apoyo' }, 'Ojo: el envío de mails todavía no está configurado en el servidor.'),
-        v.adjunto && v.mail_configurado && (() => {
-          const mail = h('input', { type: 'email', placeholder: 'tu@mail.com', 'aria-label': 'Mail para la prueba', maxlength: 160, style: 'flex:1;min-width:200px' });
-          const msg = h('div', { class: 'apoyo', role: 'status' }); const b = h('button', { class: 'btn btn-principal', type: 'button' }, 'Enviarme una prueba');
-          b.addEventListener('click', async () => {
-            if (!mail.value.trim()) { msg.textContent = 'Escribí el mail donde querés recibirla.'; return; }
-            b.disabled = true; msg.textContent = 'Enviando…';
-            try { await api(`/api/facturas/${f.id}/aviso/prueba`, { metodo: 'POST', cuerpo: { email: mail.value.trim(), anexo: anexoChk.checked } }); msg.textContent = `Listo: te la mandamos a ${mail.value.trim()} con "[PRUEBA]" en el asunto. Al cliente no le llegó nada.`; }
-            catch (x) { msg.textContent = x.datos?.detalle ? `No se pudo enviar (${x.datos.detalle}). Revisá las variables SMTP de la casilla.` : 'No se pudo enviar. Revisá el mail y las variables SMTP de la casilla.'; }
-            b.disabled = false;
-          });
-          return h('div', { style: 'margin-top:16px' }, h('b', null, 'Probalo con tu mail'), h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px' }, mail, b), msg);
-        })()));
-    } }, 'Ver vista previa del mail');
-    const reenviar = h('button', { class: 'btn', type: 'button', onclick: async () => {
-      if (!window.confirm(`¿Mandar la factura a ${f.destinatarios_aviso.join(', ')}?`)) return;
-      try { const r = await api(`/api/facturas/${f.id}/avisar`, { metodo: 'POST', cuerpo: { anexo: anexoChk.checked } }); toast(r.estado === 'enviado' ? 'Aviso enviado' : `Aviso: ${ESTADOS_AVISO[r.estado]}`); recargar(); } catch (x) { toast('No se pudo enviar el aviso'); }
-    } }, 'Enviar aviso por mail');
-    subir.addEventListener('click', async () => {
-      err.classList.add('oculto'); const a = archivo.files[0];
-      if (!a) { err.textContent = 'Elegí el PDF de la factura.'; err.classList.remove('oculto'); return; }
-      subir.disabled = true;
-      try {
-        const r = await fetch(`/api/facturas/${f.id}/comprobante`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/pdf', 'X-Nombre-Archivo': encodeURIComponent(a.name), 'X-Avisar': avisarChk.checked ? '1' : '0', 'X-Anexo': anexoChk.checked ? '1' : '0' }, body: a });
-        if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(MSG[d.error] ?? 'No se pudo subir el archivo.'); }
-        const d = await r.json().catch(() => ({}));
-        toast(`${f.comprobante ? 'Comprobante reemplazado' : 'Comprobante subido'}${d.aviso ? (d.aviso.estado === 'enviado' ? ' · aviso enviado al cliente' : ` · aviso: ${ESTADOS_AVISO[d.aviso.estado]}`) : ''}`); recargar();
-      } catch (x) { err.textContent = x.message; err.classList.remove('oculto'); subir.disabled = false; }
-    });
-    destino.append(h('div', { class: 'tarjeta no-imprimir', style: 'margin-top:16px' }, h('h2', null, 'Factura en PDF'),
-      f.comprobante ? h('div', { style: 'display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px' },
-        h('div', null, h('b', null, f.comprobante.nombre ?? 'Factura.pdf'), h('div', { class: 'apoyo' }, `${Math.max(1, Math.round(f.comprobante.bytes / 1024))} KB · subido el ${fecha(f.comprobante.subido_el)}${f.comprobante.subido_por ? ` por ${f.comprobante.subido_por}` : ''}${f.estado !== 'borrador' ? ' · el cliente lo ve en su portal' : ' · el cliente lo verá cuando la factura esté emitida'}`)),
-        h('div', { class: 'acciones' }, h('a', { class: 'btn', href: `/api/facturas/${f.id}/comprobante`, target: '_blank', rel: 'noopener' }, 'Ver'), h('a', { class: 'btn', href: `/api/facturas/${f.id}/comprobante?descargar=1` }, 'Descargar'),
-          edita && h('button', { class: 'btn', type: 'button', onclick: async () => { if (!window.confirm('¿Quitar el PDF de esta factura? El cliente deja de verlo en su portal.')) return; await api(`/api/facturas/${f.id}/comprobante`, { metodo: 'DELETE' }); toast('Comprobante quitado'); recargar(); } }, 'Quitar')))
-        : h('p', { class: 'apoyo' }, 'Subí el PDF de la factura que emitiste. El cliente lo va a poder ver y descargar desde su portal.'),
-      edita && h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, archivo, subir),
-      edita && h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:12px' }, avisarChk, f.destinatarios_aviso.length ? `Avisar por mail a ${f.destinatarios_aviso.join(', ')}` : 'Avisar por mail (el cliente no tiene un contacto con rol Facturación y mail)'),
-      edita && h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, anexoChk, f.contrato ? 'Adjuntar el anexo en Excel con equipos, contadores y excedente' : 'Sin anexo: la factura no tiene un contrato del que sacar el detalle'),
-      edita && h('div', { class: 'acciones', style: 'margin-top:8px' }, vista, f.contrato && h('a', { class: 'btn', href: `/api/facturas/${f.id}/anexo` }, 'Descargar anexo (Excel)'), f.comprobante && f.destinatarios_aviso.length > 0 && reenviar),
-      f.avisos.length > 0 && h('p', { class: 'apoyo', style: 'margin-top:12px' }, `Último aviso: ${ESTADOS_AVISO[f.avisos[0].estado] ?? f.avisos[0].estado} el ${fecha(f.avisos[0].el)}${f.avisos[0].destinatarios.length ? ` a ${f.avisos[0].destinatarios.join(', ')}` : ''}`),
-      err));
-  }
-  if (f.estado !== 'borrador') destino.append(h('div', { class: 'acciones no-imprimir', style: 'margin-top:16px' }, h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Imprimir')));
-}
-
 async function vistaVentaDirecta(destino) {
   const [clientes] = await Promise.all([api('/api/clientes?limite=100')]);
   const cli = h('select', { required: true, 'aria-label': 'Cliente' }, h('option', { value: '' }, 'Elegí un cliente…'), clientes.clientes.map((c) => h('option', { value: c.id }, c.nombre_comercial || c.razon_social)));
@@ -1582,7 +1463,10 @@ const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, en
 const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
 const mon = crearMonitoreo({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, estado });
 const evo = crearEvolucion({ h, vaciar, api, chip, puede, encabezado, fecha, kpiTarjeta, recordar, graficos, paginasPorMes: pcl.paginasPorMes });
-const feq = crearFichaEquipo({ h, vaciar, api, fecha, chip, puede, encabezado, chipEquipo, chipTicket, dato, msgError, navegar: () => navegar(), cajon: cajonLateral, aviso: toast, kpiTarjeta, graficos, paginasPorMes: pcl.paginasPorMes, historia: evo.historia, cambio: evo.cambio, tarjetaCosto: eqn.tarjetaCosto, corregirLectura, etiquetaSoporte, imprimirEtiquetas });
+const formularios = crearFormularios({ h, cajon: cajonLateral, msgError, aviso: toast, navegar: () => navegar() });
+const fac = crearFactura({ h, vaciar, api, chip, puede, encabezado, fecha, monto, usd2, nombreMes, hoyAR, chipFactura, chipEnvio, msgError, cajon: cajonLateral, aviso: toast, navegar: () => navegar(), dato, ...formularios });
+const cdm = crearCierre({ h, vaciar, api, chip, puede, encabezado, fecha, monto, usd, nombreMes, mesActual, mesAnterior, msgError, kpiTarjeta, recordar, transicion, aviso: toast, navegar: () => navegar(), factura: fac });
+const feq = crearFichaEquipo({ ...formularios,  h, vaciar, api, fecha, chip, puede, encabezado, chipEquipo, chipTicket, dato, msgError, navegar: () => navegar(), cajon: cajonLateral, aviso: toast, kpiTarjeta, graficos, paginasPorMes: pcl.paginasPorMes, historia: evo.historia, cambio: evo.cambio, tarjetaCosto: eqn.tarjetaCosto, corregirLectura, etiquetaSoporte, imprimirEtiquetas });
 const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, dato, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });
 const cob = crearCobranzas({ h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto });
 
@@ -1607,6 +1491,7 @@ async function navegar() {
     else if (ruta === 'contratos' && puede('contratos.ver')) await (param === 'nuevo' ? ctr.vistaNuevoContrato(nuevo, sub) : param ? ctr.vistaContrato(nuevo, param) : ctr.vistaContratos(nuevo));
     else if (ruta === 'contadores' && puede('contadores.ver')) await cnt.vistaContadores(nuevo, param, sub);
     else if (ruta === 'cotizador' && puede('contratos.ver')) cot.vistaCotizador(nuevo, param);
+    else if (ruta === 'cierre' && puede('facturas.emitir')) await cdm.vistaCierre(nuevo, param);
     else if (ruta === 'evolucion' && puede('contadores.ver')) await evo.vistaEvolucion(nuevo);
     else if (ruta === 'monitoreo' && puede('monitoreo.ver')) await mon.vistaMonitoreo(nuevo);
     else if (ruta === 'tickets' && puede('tickets.ver')) {
@@ -1641,7 +1526,7 @@ async function navegar() {
     }
     else if (ruta === 'facturacion' && puede('importes.ver')) {
       if (param === 'nueva' && puede('facturas.emitir')) await vistaVentaDirecta(nuevo);
-      else if (param === 'factura' && sub) await vistaFactura(nuevo, sub);
+      else if (param === 'factura' && sub) await fac.vistaFactura(nuevo, sub);
       else await vistaFacturacion(nuevo, param);
     } else if (ruta === 'costos' && puede('costos.ver')) await cst.vistaCostos(nuevo);
     else if (ruta === 'ajustes-ipc' && puede('importes.ver')) await vistaAjustesIpc(nuevo);

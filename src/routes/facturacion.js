@@ -5,8 +5,10 @@ import { clientesVisibles } from '../lib/contexto.js';
 import { aDia, hoy, json } from '../lib/fechas.js';
 import { IVA, liquidar, redondear } from '../lib/liquidacion.js';
 import { ultimaCotizacion } from '../lib/cotizacion.js';
+import { cierreDelMes } from '../lib/cierre.js';
+import { estadoAjustes } from '../lib/ajuste_contrato.js';
 import { plazoDefecto, sumarDias } from '../lib/cobranzas.js';
-import { armarMensaje, avisarFactura, destinatariosFactura } from '../lib/aviso_factura.js';
+import { aplicaEnvio, armarMensaje, avisarFactura, destinatariosFactura } from '../lib/aviso_factura.js';
 import { canales } from '../lib/canales.js';
 import { anexoFactura, nombreAnexo } from '../lib/anexo_factura.js';
 import { requerirPermiso, requerirSesion } from '../plugins/auth.js';
@@ -26,9 +28,6 @@ const itemSchema = z.object({
 });
 
 const clase = (f) => (f.estado === 'borrador' ? 'borrador' : f.entidad_facturante_id ? 'fiscal' : 'interno');
-
-/** ¿Corresponde avisarle al cliente de esta factura? Las cuentas internas sin PDF no tienen nada que enviar. */
-const aplicaEnvio = (f, tienePdf) => f.estado !== 'borrador' && f.estado !== 'anulada' && (Boolean(f.entidad_facturante_id) || tienePdf);
 
 export default async function rutasFacturacion(app, { db }) {
   const auth = requerirSesion(db);
@@ -101,6 +100,9 @@ export default async function rutasFacturacion(app, { db }) {
     return reply.code(201).send({ creadas, saltadas });
   });
 
+  /** Cierre de mes: qué falta en cada paso, de los contadores a la cobranza. */
+  app.get('/api/facturacion/cierre', { preHandler: emitir }, async (req) => cierreDelMes(db, periodoSchema.parse(req.query.periodo), { clienteIds: await visibles(req.ctx), hoy: hoy(), liquidar, estadoAjustes, aplicaEnvio }));
+
   // ---------- facturas ----------
   app.get('/api/facturas', { preHandler: ver }, async (req) => {
     const f = z.object({ estado: z.enum(['borrador', 'emitida', 'cobrada_parcial', 'cobrada', 'anulada', 'por_cobrar']).optional(), periodo: periodoSchema.optional(), cliente: z.coerce.number().int().positive().optional(),
@@ -142,7 +144,7 @@ export default async function rutasFacturacion(app, { db }) {
     const [cliente, items, cobros, entidad, contrato] = await Promise.all([
       db('clientes').where({ id: f.cliente_id }).select('id', 'razon_social', 'nombre_comercial', 'cuit').first(),
       db('factura_items').where({ factura_id: f.id }).orderBy('id'),
-      db('cobro_aplicaciones as a').join('cobros as c', 'c.id', 'a.cobro_id').where('a.factura_id', f.id).orderBy('c.fecha_cobro').select('c.id', 'c.fecha_cobro', 'c.medio', 'c.referencia', 'a.importe'),
+      db('cobro_aplicaciones as a').join('cobros as c', 'c.id', 'a.cobro_id').where('a.factura_id', f.id).orderBy('c.fecha_cobro').select('c.id', 'c.fecha_cobro', 'c.medio', 'c.referencia', 'c.importe as importe_cobro', 'a.importe'),
       f.entidad_facturante_id ? db('entidades_facturantes').where({ id: f.entidad_facturante_id }).select('razon_social', 'cuit').first() : null,
       f.contrato_id ? db('contratos').where({ id: f.contrato_id }).select('nombre').first() : null,
     ]);
@@ -156,7 +158,7 @@ export default async function rutasFacturacion(app, { db }) {
     return { envio, avisos: avisos.map((a) => ({ estado: a.estado, destinatarios: json(a.destinatarios, []), el: aDia(a.enviado_el ?? a.created_at), por: a.por })), destinatarios_aviso: destinatarios.map((d) => d.email), comprobante: pdf ? { nombre: pdf.nombre_original, bytes: pdf.bytes, subido_el: aDia(pdf.created_at), subido_por: pdf.subido_por } : null, ...f, fecha_emision: aDia(f.fecha_emision), vencimiento: aDia(f.vencimiento), clase: clase(f), cliente, entidad, contrato: contrato?.nombre ?? null,
       neto: Number(f.neto), iva: Number(f.iva), total: Number(f.total), neto_usd: f.neto_usd == null ? null : Number(f.neto_usd), tipo_cambio: f.tipo_cambio == null ? null : Number(f.tipo_cambio),
       items: items.map((i) => ({ ...i, cantidad: Number(i.cantidad), precio_unitario: Number(i.precio_unitario), subtotal: Number(i.subtotal), alicuota_iva: Number(i.alicuota_iva) })),
-      cobros: cobros.map((c) => ({ ...c, fecha_cobro: aDia(c.fecha_cobro), importe: Number(c.importe) })), cobrado, saldo: redondear(Number(f.total) - cobrado) };
+      cobros: cobros.map(({ importe_cobro, ...c }) => ({ ...c, fecha_cobro: aDia(c.fecha_cobro), importe: Number(c.importe), repartido: redondear(Number(importe_cobro)) !== redondear(Number(c.importe)) })), cobrado, saldo: redondear(Number(f.total) - cobrado) };
   });
 
   /** Venta directa o cargo suelto: una factura en borrador con los ítems que se quieran (abono, equipo, insumo, soporte...). */
@@ -428,6 +430,62 @@ export default async function rutasFacturacion(app, { db }) {
       if (e.codigo) return error(reply, 409, e.codigo, e.saldo != null ? { saldo: e.saldo } : {});
       throw e;
     }
+  });
+
+  /** Un cobro con lo que tiene aplicado, si es de un cliente que esa persona puede ver. */
+  async function cargarCobro(ctx, id) {
+    const c = await db('cobros').where({ id }).whereNull('deleted_at').first(); const v = c ? await visibles(ctx) : null;
+    if (!c || (v !== null && !v.includes(c.cliente_id))) return null;
+    return { ...c, importe: Number(c.importe), fecha_cobro: aDia(c.fecha_cobro), aplicaciones: (await db('cobro_aplicaciones').where({ cobro_id: id })).map((a) => ({ id: a.id, factura_id: a.factura_id, importe: Number(a.importe) })) };
+  }
+  const cobradoDe = async (trx, id) => Number((await trx('cobro_aplicaciones').where({ factura_id: id }).sum({ s: 'importe' }).first()).s ?? 0);
+  /** Después de cambiar un cobro, la factura vuelve al estado que le corresponde por lo que tiene cobrado. */
+  async function reacomodar(trx, facturaId) {
+    const f = await trx('facturas').where({ id: facturaId }).first(); if (!['emitida', 'cobrada_parcial', 'cobrada'].includes(f.estado)) return;
+    const cobrado = redondear(await cobradoDe(trx, facturaId));
+    await trx('facturas').where({ id: facturaId }).update({ estado: cobrado <= 0 ? 'emitida' : cobrado >= redondear(Number(f.total)) ? 'cobrada' : 'cobrada_parcial', updated_at: trx.fn.now() });
+  }
+  const resumenCobro = (c) => ({ cliente_id: c.cliente_id, fecha_cobro: c.fecha_cobro, medio: c.medio, importe: c.importe, moneda: c.moneda, referencia: c.referencia, aplicaciones: c.aplicaciones.map((a) => ({ factura_id: a.factura_id, importe: a.importe })) });
+
+  /** Corrige un cobro mal cargado. El importe solo cambia si es de una única factura: repartido entre varias, no se sabe a cuál tocar. */
+  app.patch('/api/cobros/:id', { preHandler: cobrar }, async (req, reply) => {
+    const d = z.object({ fecha_cobro: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), medio: z.enum(['transferencia', 'efectivo', 'cheque', 'mercadopago', 'otro']), importe: z.number().positive().max(1e10),
+      referencia: z.string().trim().max(120).nullable() }).partial().refine((x) => Object.keys(x).length > 0).parse(req.body);
+    const c = await cargarCobro(req.ctx, Number(req.params.id));
+    if (!c) return error(reply, 404, 'no_encontrado');
+    if (d.fecha_cobro && d.fecha_cobro > hoy()) return error(reply, 400, 'fecha_futura');
+    const nuevo = d.importe == null ? c.importe : redondear(d.importe); const cambia = nuevo !== redondear(c.importe);
+    const [unica] = c.aplicaciones;
+    if (cambia && (c.aplicaciones.length !== 1 || redondear(unica.importe) !== redondear(c.importe))) return error(reply, 409, 'cobro_repartido');
+    try {
+      await db.transaction(async (trx) => {
+        if (cambia) {
+          const f = await trx('facturas').where({ id: unica.factura_id }).first();
+          const libre = redondear(Number(f.total) - (await cobradoDe(trx, f.id)) + unica.importe);
+          if (nuevo > libre) throw Object.assign(new Error('x'), { codigo: 'supera_saldo', saldo: libre });
+          await trx('cobro_aplicaciones').where({ id: unica.id }).update({ importe: nuevo });
+        }
+        const cambios = { ...d, importe: nuevo, ...(d.referencia !== undefined ? { referencia: d.referencia || null } : {}) };
+        await trx('cobros').where({ id: c.id }).update({ ...cambios, updated_by: req.ctx.id, updated_at: trx.fn.now() });
+        if (cambia) await reacomodar(trx, unica.factura_id);
+        const despues = { ...c, ...cambios, aplicaciones: cambia ? [{ ...unica, importe: nuevo }] : c.aplicaciones };
+        await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'cobros', c.id, resumenCobro(c), resumenCobro(despues));
+      });
+    } catch (e) { if (e.codigo) return error(reply, 409, e.codigo, { saldo: e.saldo }); throw e; }
+    return { ok: true };
+  });
+
+  /** Borra un cobro: las facturas recuperan su saldo y el cobro completo queda en la auditoría. */
+  app.delete('/api/cobros/:id', { preHandler: cobrar }, async (req, reply) => {
+    const c = await cargarCobro(req.ctx, Number(req.params.id));
+    if (!c) return error(reply, 404, 'no_encontrado');
+    await db.transaction(async (trx) => {
+      await trx('cobro_aplicaciones').where({ cobro_id: c.id }).del();
+      await trx('cobros').where({ id: c.id }).update({ deleted_at: trx.fn.now(), updated_by: req.ctx.id });
+      for (const id of new Set(c.aplicaciones.map((a) => a.factura_id))) await reacomodar(trx, id);
+      await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'eliminar', 'cobros', c.id, resumenCobro(c), null);
+    });
+    return { ok: true, facturas: c.aplicaciones.map((a) => a.factura_id) };
   });
 
   // ---------- cobranzas ----------

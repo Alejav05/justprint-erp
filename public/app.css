@@ -711,3 +711,32 @@ html[data-mueve=tema]::view-transition-old(root),html[data-mueve=tema]::view-tra
 @media (prefers-reduced-motion:reduce){.trazo{animation:none}.kpi.toca{transition:none}}
 @media (max-width:760px){.evo .chispa{width:150px}.acciones .btn{flex:0 1 auto}}
 .btn-peligro{background:var(--malo-bg);color:var(--malo);border-color:transparent}.btn-peligro:hover{background:var(--malo);color:var(--panel)}
+/* ---------- cierre de mes y factura ---------- */
+.mes{align-items:center;flex-wrap:nowrap}.mes input{min-width:0}.mes-flecha{padding:0;width:42px;display:grid;place-items:center;flex:none}.mes-flecha svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.pasos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--panel);border-radius:var(--rad);box-shadow:var(--sombra);padding:8px;margin-bottom:16px;gap:4px}
+.paso{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:14px 6px 12px;border-radius:14px;position:relative;transition:background .2s}
+.paso::before{content:"";position:absolute;top:34px;right:calc(50% + 28px);width:calc(100% - 52px);height:2px;background:var(--borde)}.paso:first-child::before{display:none}
+.paso.listo::before{background:var(--v)}
+.paso b{display:block;color:var(--tinta);font-size:14.5px}.paso small{display:block;color:var(--gris);font-size:13px;font-variant-numeric:tabular-nums}
+.paso:hover{background:var(--hundido)}.paso[aria-selected=true]{background:var(--sel)}.paso[aria-selected=true] b,.paso[aria-selected=true] small{color:var(--ssel)}
+.paso:focus-visible{outline:3px solid rgba(0,188,212,.55);outline-offset:-2px}
+.anillo{width:40px;height:40px;flex:none;position:relative;transition:transform .25s cubic-bezier(.2,.8,.2,1)}.paso:hover .anillo,.paso[aria-selected=true] .anillo{transform:scale(1.14)}
+.anillo circle{fill:var(--panel);stroke-width:4}.anillo-pista{stroke:var(--borde)}.anillo-avance{fill:none!important;stroke:var(--serie-2);stroke-linecap:round;animation:anillo .8s cubic-bezier(.3,.7,.2,1)}
+@keyframes anillo{from{stroke-dasharray:0 var(--vuelta)}}
+.anillo text{font-size:14px;font-weight:700;fill:var(--tinta)}.paso.espera .anillo text,.paso.nada .anillo text{fill:var(--gris)}
+.paso.listo .anillo-pista{fill:var(--v);stroke:var(--v)}.paso.listo .anillo-avance{stroke:var(--v)}.anillo-ok{fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.cierre-cab{display:flex;justify-content:space-between;gap:12px 24px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px}.cierre-cab h2,.cierre-cab p{margin:0}.cierre-cab .acciones{align-items:center;margin:0}
+.cierre-tabla td{vertical-align:middle}.cierre-tabla .acciones{justify-content:flex-end;margin:0}.cierre-tabla td:last-child:not(:has(.chip)){text-align:right}.cierre-tabla input[type=checkbox]{width:18px;height:18px;min-height:0}.chips{display:inline-flex;flex-wrap:wrap;gap:6px}
+.cierre-vacio{text-align:center;padding:44px 24px}.cierre-vacio h2{margin:0 0 4px}.cierre-vacio .btn{margin-top:14px}
+.cierre-tilde{width:56px;height:56px;margin-bottom:12px}.cierre-tilde circle{fill:var(--ok-bg)}.cierre-tilde path{fill:none;stroke:var(--ok);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.marcar{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px}.marcar input{width:18px;height:18px;min-height:0;flex:none;margin:2px 0 0}
+.archivo{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}.archivo .acciones{margin:0}
+.renglones .num,.cierre-tabla td.num b{white-space:nowrap}
+.totales{text-align:right;margin-top:14px;color:var(--gris)}.totales>b{display:block;color:var(--tinta);font-size:22px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.cobrado{margin-bottom:8px}.reparto.avance{background:var(--borde)}.reparto.avance i{background:var(--v);border:0}.cobrado>div:last-child{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px}.cobrado b{color:var(--tinta)}
+.vista-mail{width:100%;height:420px;border:1px solid var(--borde);border-radius:12px;background:#fff;margin:12px 0}
+@media (max-width:900px){
+  .pasos{grid-template-columns:repeat(3,minmax(0,1fr))}.paso::before{display:none}
+  .cierre-tabla .acciones{justify-content:flex-start}.cierre-tabla td:last-child:not(:has(.chip)){text-align:left}
+}
+@media print{.rejilla.dos-remito:has(.renglones){display:block}}

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CREAR, GRUPOS, crearDe, esFicha, menuDe, ubicar } from '../public/menu.js';
 import { accionesDeEquipo } from '../public/equipo.js';
+import { accionesDeFactura } from '../public/factura.js';
+import { marcados, mesVecino } from '../public/cierre.js';
 
 const todos = [...new Set([...GRUPOS.flatMap((g) => g.pantallas), ...CREAR].flatMap((p) => [p.permiso, ...(p.alguno ?? [])]).filter(Boolean)), 'importes.ver'];
 const persona = (permisos, extra = {}) => ({ permisos, areas: [], config: { modulos_ocultos: [] }, ...extra });
@@ -11,7 +13,7 @@ test('el menú tiene 9 entradas y conserva todas las pantallas que había', () =
   const me = persona(todos);
   assert.equal(menuDe(me).length, 9);
   for (const r of ['inicio', 'notificaciones', 'clientes', 'hunting', 'contratos', 'cotizador', 'tickets', 'conformidades', 'servicio', 'equipos', 'monitoreo', 'evolucion', 'contadores', 'insumos', 'remitos',
-    'facturacion', 'cobranzas', 'ajustes-ipc', 'costos', 'flota', 'usuarios', 'alertas', 'auditoria', 'configuracion']) assert.ok(rutas(me).includes(r), r);
+    'facturacion', 'cobranzas', 'cierre', 'ajustes-ipc', 'costos', 'flota', 'usuarios', 'alertas', 'auditoria', 'configuracion']) assert.ok(rutas(me).includes(r), r);
 });
 
 test('cada persona ve solo las pantallas de sus permisos, y las entradas vacías no aparecen', () => {
@@ -23,7 +25,7 @@ test('cada persona ve solo las pantallas de sus permisos, y las entradas vacías
 
 test('un módulo oculto se lleva todas sus pantallas y lo que se crea ahí', () => {
   const me = persona(todos, { config: { modulos_ocultos: ['contadores', 'insumos', 'facturacion', 'costos'] } });
-  for (const r of ['contadores', 'contadores/agentes', 'contadores/otras', 'evolucion', 'insumos', 'remitos', 'facturacion', 'ajustes-ipc', 'costos', 'flota']) assert.ok(!rutas(me).includes(r), r);
+  for (const r of ['contadores', 'contadores/agentes', 'contadores/otras', 'evolucion', 'insumos', 'remitos', 'facturacion', 'cierre', 'ajustes-ipc', 'costos', 'flota']) assert.ok(!rutas(me).includes(r), r);
   assert.ok(rutas(me).includes('monitoreo') && rutas(me).includes('cobranzas'));
   assert.deepEqual(crearDe(me).map((c) => c.modulo).filter((m) => ['insumos', 'facturacion'].includes(m)), []);
 });
@@ -43,4 +45,16 @@ test('la ficha del equipo ofrece solo lo que se puede hacer según dónde está 
   assert.deepEqual(accionesDeEquipo({ estado: 'baja', puede_editar: true }, todo), []);
   assert.deepEqual(accionesDeEquipo({ estado: 'instalado', puede_editar: false }, con('tickets.atender')), ['lectura']);
   assert.deepEqual(accionesDeEquipo({ estado: 'instalado', puede_editar: false }, con()), []);
+});
+
+test('la factura ofrece lo que admite su estado, y con cobros no se anula', () => {
+  const con = (...p) => ({ puede: (x) => p.includes(x) }); const todo = con('facturas.emitir', 'cobros.registrar'); const f = (estado, cobros = []) => ({ estado, cobros });
+  assert.deepEqual(accionesDeFactura(f('borrador'), todo), ['emitir', 'renglon', 'eliminar']); assert.deepEqual(accionesDeFactura(f('borrador'), con()), []);
+  assert.deepEqual(accionesDeFactura(f('emitida'), todo), ['cobrar', 'anular']); assert.deepEqual(accionesDeFactura(f('cobrada_parcial', [{}]), todo), ['cobrar']);
+  assert.deepEqual([accionesDeFactura(f('cobrada', [{}]), todo), accionesDeFactura(f('anulada'), todo)], [[], []]);
+});
+
+test('el cierre marca solo lo completo y sin ajuste pendiente, y pasa bien de año', () => {
+  assert.deepEqual(marcados([{ contrato_id: 1, estado: 'completo' }, { contrato_id: 2, estado: 'completo', ajuste_pendiente: true }, { contrato_id: 3, estado: 'incompleto' }]), [1]);
+  assert.deepEqual([mesVecino('2026-12', 1), mesVecino('2026-01', -1)], ['2027-01', '2025-12']);
 });
