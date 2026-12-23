@@ -11,6 +11,68 @@ export function crearMonitoreo(U) {
   const equipoTxt = (e) => `${e.marca} ${e.modelo}`;
   const atender = (e) => e.alertas.length > 0;
 
+  const barra = (i) => {
+    const bajo = i.bajo; const pct = i.nivel;
+    return h('div', { class: `mon-bar${bajo ? ' bajo' : ''}` }, h('span', null, rotuloInsumo(i)),
+      h('span', { class: 'mon-tr', title: i.nombre }, pct != null ? h('i', { style: `width:${pct}%;background:${(i.tipo === 'toner' || i.tipo === 'tinta') && COLOR[i.color] ? COLOR[i.color] : 'var(--gris)'}` }) : null),
+      h('span', { class: 'mon-v' }, pct != null ? `${pct}%` : i.queda_algo ? 'OK' : '—'));
+  };
+  function tarjeta(c, e, pie = null) {
+    const reponibles = e.insumos.filter((i) => ['toner', 'tinta'].includes(i.tipo) && i.dias != null);
+    const minDias = reponibles.length ? Math.min(...reponibles.map((i) => i.dias)) : null;
+    const est = e.conexion === 'en_linea' ? chip('En línea', 'ok') : e.conexion === 'sin_conexion' ? chip('Sin conexión', 'malo') : chip('Sin datos', 'mudo');
+    return h('div', { class: 'mon-eq' },
+      h('div', { class: 'mon-eq-top' }, h('div', null, h('b', null, equipoTxt(e)), h('div', { class: 'apoyo' }, [e.serie, e.ip].filter(Boolean).join(' · '))), est),
+      h('div', { class: 'apoyo' }, e.visto ? `Visto el ${fecha(e.visto)}` : 'El agente todavía no mandó el estado (necesita la versión 1.4)', ` · ${e.tipo === 'color' ? 'Color' : 'Monocromo'}`),
+      e.errores.length ? h('div', { style: 'margin-top:6px;display:flex;gap:4px;flex-wrap:wrap' }, e.errores.map((x) => chip(x.texto, ['poco_papel', 'sin_papel', 'bandeja_vacia', 'poco_toner', 'bandeja_salida_casi_llena'].includes(x.clave) ? 'aviso' : 'malo'))) : null,
+      e.mensaje ? h('div', { class: 'apoyo', style: 'margin-top:4px' }, `Panel: "${e.mensaje}"`) : null,
+      e.insumos.length ? h('div', { class: 'mon-ins' }, e.insumos.filter((i) => i.tipo !== 'otro' || i.nivel != null).map(barra)) : null,
+      e.faltan?.length ? h('div', { class: 'apoyo', style: 'margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap' },
+        chip('Datos incompletos', 'aviso'), `No informa ${e.faltan.map((f) => (f === 'sin_toner' ? 'el toner' : 'los contadores')).join(' ni ')}.`,
+        e.diagnostico ? h('a', { href: `/api/monitoreo/diagnosticos/${e.diagnostico.id}`, download: '' }, 'Descargar diagnóstico') : h('span', null, 'El diagnóstico llega con el agente 1.7 o más nuevo.')) : null,
+      minDias != null ? h('div', { class: 'apoyo', style: 'margin-top:6px' }, e.insumos.some((i) => i.bajo) ? chip('Insumo bajo', 'aviso') : null, ` El toner alcanza para unos ${minDias} días`) : null,
+      e.ticket ? h('div', { style: 'margin-top:6px' }, h('a', { href: `#/tickets/${e.ticket.id}` }, `Ticket ${e.ticket.numero} abierto`), h('span', { class: 'apoyo' }, ` · ${e.ticket.asunto}`)) : null,
+      pie);
+  }
+  function tablaContadores(c) {
+    return h('div', null, h('table', { class: 'tarjetas' },
+      h('thead', null, h('tr', null, ['Equipo', 'Contador hoy', 'Páginas este mes', 'Por día', 'Cierre del mes'].map((t, i) => h('th', { class: i && i < 4 ? 'num' : null }, t)))),
+      h('tbody', null, c.equipos.map((e) => h('tr', null,
+        h('td', { 'data-rotulo': 'Equipo' }, h('div', null, h('b', null, equipoTxt(e)), h('div', { class: 'apoyo' }, e.serie))),
+        h('td', { 'data-rotulo': 'Contador hoy', class: 'num' }, e.contador ? h('div', null, num(e.contador.total), e.contador.color != null && e.tipo === 'color' ? h('div', { class: 'apoyo' }, `${num(e.contador.negro)} negro · ${num(e.contador.color)} color`) : null) : '—'),
+        h('td', { 'data-rotulo': 'Páginas este mes', class: 'num' }, e.paginas ? h('div', null, num(e.paginas.total), h('div', { class: 'apoyo' }, [e.paginas.color != null && `${num(e.paginas.color)} color`, `desde el ${fecha(e.paginas.desde)}`].filter(Boolean).join(' · '))) : '—'),
+        h('td', { 'data-rotulo': 'Por día', class: 'num' }, e.paginas ? num(e.paginas.por_dia) : '—'),
+        h('td', { 'data-rotulo': 'Cierre del mes' }, h('div', null, e.cierre.cargada ? chip('Cargada', 'ok') : chip('Pendiente', 'info'), h('div', { class: 'apoyo' }, `toma de ${nombreMes(e.cierre.periodo)}`))))))),
+    h('p', { class: 'apoyo', style: 'margin:8px 0 0' }, 'Estos contadores son solo de seguimiento. La lectura que se factura se toma a fin de mes y queda en ', h('a', { href: '#/contadores' }, 'Contadores'), '.'));
+  }
+
+
+  /** Monitoreo de un solo cliente, para su ficha: el estado de hoy de sus equipos y las impresoras que tiene de otros. */
+  async function panelCliente(clienteId) {
+    const leer = (ruta) => api(ruta).catch((e) => { if (e.message === 'sesion') throw e; return null; });
+    const oculto = U.estado.me.config?.modulos_ocultos?.includes('contadores');
+    const [m, otras] = await Promise.all([puede('monitoreo.ver') ? leer(`/api/monitoreo?cliente=${clienteId}`) : null, puede('contadores.ver') && !oculto ? leer(`/api/contadores/parque?cliente=${clienteId}`) : null]);
+    const caja = h('div'); const c = m?.clientes[0]; let vista = 'ins';
+    const estado = h('div');
+    const pintar = () => agregar(vaciar(estado), [
+      h('div', { class: 'seg-chico partes', role: 'group', 'aria-label': 'Ver' }, [['ins', 'Insumos y estado'], ['cont', 'Contadores del día']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(vista === k), onclick: () => { vista = k; pintar(); } }, t))),
+      vista === 'ins' ? h('div', { class: 'mon-grilla' }, c.equipos.map((e) => tarjeta(c, e))) : tablaContadores(c)]);
+    if (c) {
+      if (c.equipos.length) pintar(); else estado.append(h('p', { class: 'apoyo', style: 'margin:0' }, 'No tiene equipos de JustPrint instalados.'));
+      caja.append(h('div', { class: 'tarjeta' }, h('div', { style: 'display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px' }, h('h2', { style: 'margin:0' }, 'Nuestros equipos hoy'),
+        h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, c.agentes.map((a) => chip(a.caido ? `${a.nombre}: sin conexión` : `${a.nombre}: conectado`, a.caido ? 'malo' : 'ok')))), estado));
+    } else if (puede('monitoreo.ver')) {
+      caja.append(h('div', { class: 'tarjeta vacio' }, m ? [h('b', null, 'Este cliente no tiene monitoreo'), puede('contadores.agentes') ? h('a', { href: '#/contadores/agentes' }, 'Instalar el agente') : 'Hace falta instalar el agente en su red.'] : 'No se pudo cargar el monitoreo.'));
+    }
+    if (otras?.length) {
+      caja.append(h('div', { class: 'tarjeta', style: 'margin-top:16px' }, h('h2', null, `Impresoras de otros (${otras.length})`), h('p', { class: 'apoyo' }, 'Propias del cliente o de otro proveedor, encontradas en su red.'),
+        h('table', { class: 'tarjetas' }, h('thead', null, h('tr', null, ['Equipo', 'Contador', 'Páginas por mes', 'Vista'].map((t, k) => h('th', { class: k === 1 || k === 2 ? 'num' : null }, t)))),
+          h('tbody', null, otras.map((x) => h('tr', null, h('td', { 'data-rotulo': 'Equipo' }, h('div', null, h('b', null, [x.marca, x.modelo].filter(Boolean).join(' ') || 'Sin identificar'), h('div', { class: 'apoyo' }, [x.numero_serie, x.ip].filter(Boolean).join(' · ')))),
+            h('td', { class: 'num', 'data-rotulo': 'Contador' }, x.contador_total == null ? '—' : num(x.contador_total)), h('td', { class: 'num', 'data-rotulo': 'Páginas por mes' }, x.paginas_por_mes == null ? '—' : num(x.paginas_por_mes)), h('td', { 'data-rotulo': 'Vista' }, fecha(x.visto_ultimo))))))));
+    }
+    return caja;
+  }
+
   async function vistaMonitoreo(destino) {
     const cuerpo = h('div');
     agregar(destino, [encabezado('Monitoreo de equipos', 'Estado de los equipos de JustPrint en cada cliente, leído todos los días por los agentes: insumos, errores, conexión y contadores del día. Es solo para seguimiento: lo que se factura sale de la toma de fin de mes en Contadores.'), cuerpo]);
@@ -132,41 +194,6 @@ export function crearMonitoreo(U) {
       if (filtro === 'mono') return e.tipo !== 'color';
       return true;
     }
-    const barra = (i) => {
-      const bajo = i.bajo; const pct = i.nivel;
-      return h('div', { class: `mon-bar${bajo ? ' bajo' : ''}` }, h('span', null, rotuloInsumo(i)),
-        h('span', { class: 'mon-tr', title: i.nombre }, pct != null ? h('i', { style: `width:${pct}%;background:${(i.tipo === 'toner' || i.tipo === 'tinta') && COLOR[i.color] ? COLOR[i.color] : 'var(--gris)'}` }) : null),
-        h('span', { class: 'mon-v' }, pct != null ? `${pct}%` : i.queda_algo ? 'OK' : '—'));
-    };
-    function tarjeta(c, e) {
-      const reponibles = e.insumos.filter((i) => ['toner', 'tinta'].includes(i.tipo) && i.dias != null);
-      const minDias = reponibles.length ? Math.min(...reponibles.map((i) => i.dias)) : null;
-      const est = e.conexion === 'en_linea' ? chip('En línea', 'ok') : e.conexion === 'sin_conexion' ? chip('Sin conexión', 'malo') : chip('Sin datos', 'mudo');
-      return h('div', { class: 'mon-eq' },
-        h('div', { class: 'mon-eq-top' }, h('div', null, h('b', null, equipoTxt(e)), h('div', { class: 'apoyo' }, [e.serie, e.ip].filter(Boolean).join(' · '))), est),
-        h('div', { class: 'apoyo' }, e.visto ? `Visto el ${fecha(e.visto)}` : 'El agente todavía no mandó el estado (necesita la versión 1.4)', ` · ${e.tipo === 'color' ? 'Color' : 'Monocromo'}`),
-        e.errores.length ? h('div', { style: 'margin-top:6px;display:flex;gap:4px;flex-wrap:wrap' }, e.errores.map((x) => chip(x.texto, ['poco_papel', 'sin_papel', 'bandeja_vacia', 'poco_toner', 'bandeja_salida_casi_llena'].includes(x.clave) ? 'aviso' : 'malo'))) : null,
-        e.mensaje ? h('div', { class: 'apoyo', style: 'margin-top:4px' }, `Panel: "${e.mensaje}"`) : null,
-        e.insumos.length ? h('div', { class: 'mon-ins' }, e.insumos.filter((i) => i.tipo !== 'otro' || i.nivel != null).map(barra)) : null,
-        e.faltan?.length ? h('div', { class: 'apoyo', style: 'margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap' },
-          chip('Datos incompletos', 'aviso'), `No informa ${e.faltan.map((f) => (f === 'sin_toner' ? 'el toner' : 'los contadores')).join(' ni ')}.`,
-          e.diagnostico ? h('a', { href: `/api/monitoreo/diagnosticos/${e.diagnostico.id}`, download: '' }, 'Descargar diagnóstico') : h('span', null, 'El diagnóstico llega con el agente 1.7 o más nuevo.')) : null,
-        minDias != null ? h('div', { class: 'apoyo', style: 'margin-top:6px' }, e.insumos.some((i) => i.bajo) ? chip('Insumo bajo', 'aviso') : null, ` El toner alcanza para unos ${minDias} días`) : null,
-        e.ticket ? h('div', { style: 'margin-top:6px' }, h('a', { href: `#/tickets/${e.ticket.id}` }, `Ticket ${e.ticket.numero} abierto`), h('span', { class: 'apoyo' }, ` · ${e.ticket.asunto}`)) : null,
-        checkEquipo(c, e));
-    }
-    function tablaContadores(c) {
-      return h('div', null, h('table', { class: 'tarjetas' },
-        h('thead', null, h('tr', null, ['Equipo', 'Contador hoy', 'Páginas este mes', 'Por día', 'Cierre del mes'].map((t, i) => h('th', { class: i && i < 4 ? 'num' : null }, t)))),
-        h('tbody', null, c.equipos.map((e) => h('tr', null,
-          h('td', { 'data-rotulo': 'Equipo' }, h('div', null, h('b', null, equipoTxt(e)), h('div', { class: 'apoyo' }, e.serie))),
-          h('td', { 'data-rotulo': 'Contador hoy', class: 'num' }, e.contador ? h('div', null, num(e.contador.total), e.contador.color != null && e.tipo === 'color' ? h('div', { class: 'apoyo' }, `${num(e.contador.negro)} negro · ${num(e.contador.color)} color`) : null) : '—'),
-          h('td', { 'data-rotulo': 'Páginas este mes', class: 'num' }, e.paginas ? h('div', null, num(e.paginas.total), h('div', { class: 'apoyo' }, [e.paginas.color != null && `${num(e.paginas.color)} color`, `desde el ${fecha(e.paginas.desde)}`].filter(Boolean).join(' · '))) : '—'),
-          h('td', { 'data-rotulo': 'Por día', class: 'num' }, e.paginas ? num(e.paginas.por_dia) : '—'),
-          h('td', { 'data-rotulo': 'Cierre del mes' }, h('div', null, e.cierre.cargada ? chip('Cargada', 'ok') : chip('Pendiente', 'info'), h('div', { class: 'apoyo' }, `toma de ${nombreMes(e.cierre.periodo)}`))))))),
-      h('p', { class: 'apoyo', style: 'margin:8px 0 0' }, 'Estos contadores son solo de seguimiento. La lectura que se factura se toma a fin de mes y queda en ', h('a', { href: '#/contadores' }, 'Contadores'), '.'));
-    }
-
     function pintarLista() {
       const t = q.value.trim().toLowerCase();
       const ls = datos.clientes.map((c) => ({ ...c, equipos: c.equipos.filter((e) => pasa(e) && (!t || c.cliente.toLowerCase().includes(t) || `${e.marca} ${e.modelo} ${e.serie} ${e.ip ?? ''}`.toLowerCase().includes(t))) }))
@@ -190,12 +217,12 @@ export function crearMonitoreo(U) {
             h('span', { class: 'otr-tags' }, resumen),
             h('span', { class: 'apoyo num' }, vista === 'cont' && pags ? `${num(pags)} pág. este mes` : '')),
           abierto && h('div', { class: 'otr-det' }, controlAvisos(c), !c.equipos.length ? h('p', { class: 'apoyo' }, 'Este cliente no tiene equipos de JustPrint instalados.')
-            : vista === 'ins' ? h('div', { class: 'mon-grilla' }, c.equipos.map((e) => tarjeta(c, e))) : tablaContadores(c)));
+            : vista === 'ins' ? h('div', { class: 'mon-grilla' }, c.equipos.map((e) => tarjeta(c, e, checkEquipo(c, e)))) : tablaContadores(c)));
       }));
     }
 
     await cargar();
   }
 
-  return { vistaMonitoreo };
+  return { vistaMonitoreo, panelCliente };
 }

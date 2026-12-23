@@ -23,25 +23,32 @@ export function crearPanelCliente(U) {
   }
   const leyenda = (items) => h('div', { class: 'leyenda' }, items.map(([c, t]) => h('span', null, h('i', { style: `background:${c}` }), t)));
 
+  const paginasPorMes = (c) => { const series = [{ clave: 'negro', color: 'var(--serie-1)', nombre: 'Negro' }, ...(c.color ? [{ clave: 'color', color: 'var(--serie-3)', nombre: 'Color' }] : [])];
+    return h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Páginas impresas por mes'), barras(c.serie, series, { etiqueta: 'Páginas impresas por mes' }), leyenda(series.map((k) => [k.color, k.nombre]))); };
+  /** Solo la evolución de páginas, para la pestaña Monitoreo. */
+  async function paginas(clienteId) {
+    const p = await api(`/api/clientes/${clienteId}/panel`).catch((e) => { if (e.message === 'sesion') throw e; return null; });
+    return p?.consumo && !p.consumo.sin_datos ? h('div', { style: 'margin-bottom:16px' }, paginasPorMes(p.consumo)) : null;
+  }
+
   async function panel(clienteId) {
     const caja = h('div', null, cargando());
     let p;
     try { p = await api(`/api/clientes/${clienteId}/panel`); } catch (e) { if (e.message === 'sesion') return caja; return h('div'); }
-    const kpis = []; const bloques = [];
+    const kpis = []; const bloques = []; const a = (parte) => `#/clientes/${clienteId}/${parte}`;
     if (p.facturacion) {
       const f = p.facturacion;
-      kpis.push(kpiTarjeta('Abono mensual', f.abono_mensual ? usd(f.abono_mensual) : '—', f.abono_no_facturable ? `+ ${usd(f.abono_no_facturable)} sin facturar` : null),
-        kpiTarjeta('Facturado · 12 meses', usd(f.facturado_12m)), kpiTarjeta('Por cobrar', usd(f.por_cobrar), f.facturas_pendientes.length ? `${f.facturas_pendientes.length} factura${f.facturas_pendientes.length === 1 ? '' : 's'}` : 'Está al día', f.por_cobrar > 0 ? 'alerta' : ''));
+      kpis.push(kpiTarjeta('Abono mensual', f.abono_mensual ? usd(f.abono_mensual) : '—', f.abono_no_facturable ? `+ ${usd(f.abono_no_facturable)} sin facturar` : null, '', puede('contratos.ver') ? a('contratos') : null),
+        kpiTarjeta('Facturado · 12 meses', usd(f.facturado_12m), null, '', a('facturas')), kpiTarjeta('Por cobrar', usd(f.por_cobrar), f.facturas_pendientes.length ? `${f.facturas_pendientes.length} factura${f.facturas_pendientes.length === 1 ? '' : 's'}` : 'Está al día', f.por_cobrar > 0 ? 'alerta' : '', a('negocio')));
     }
-    if (p.tickets) kpis.push(kpiTarjeta('Tickets abiertos', String(p.tickets.abiertos), `${p.tickets.total_12m} en 12 meses${p.tickets.pct_sla != null ? ` · ${p.tickets.pct_sla}% en SLA` : ''}`, p.tickets.abiertos > 0 ? 'alerta' : ''));
-    if (p.equipos) kpis.push(kpiTarjeta('Equipos instalados', String(p.equipos.length)));
+    if (p.tickets) kpis.push(kpiTarjeta('Tickets abiertos', String(p.tickets.abiertos), `${p.tickets.total_12m} en 12 meses${p.tickets.pct_sla != null ? ` · ${p.tickets.pct_sla}% en SLA` : ''}`, p.tickets.abiertos > 0 ? 'alerta' : '', a('servicio')));
+    if (p.equipos) kpis.push(kpiTarjeta('Equipos instalados', String(p.equipos.length), null, '', puede('equipos.ver') ? a('equipos') : null));
 
     if (p.facturacion && p.facturacion.serie.some((s) => s.facturado || s.cobrado)) {
       bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Facturado y cobrado · USD neto'), graficoFacturacion(p.facturacion.serie.map((s) => ({ ...s, sin_comprobante: 0 }))), leyenda([['var(--serie-1)', 'Facturado'], ['var(--serie-2)', 'Cobrado']])));
     }
     if (p.consumo && !p.consumo.sin_datos) {
-      const series = [{ clave: 'negro', color: 'var(--serie-1)', nombre: 'Negro' }, ...(p.consumo.color ? [{ clave: 'color', color: 'var(--serie-3)', nombre: 'Color' }] : [])];
-      bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Páginas impresas por mes'), barras(p.consumo.serie, series, { etiqueta: 'Páginas impresas por mes' }), leyenda(series.map((k) => [k.color, k.nombre]))));
+      bloques.push(paginasPorMes(p.consumo));
     }
     if (p.tickets && p.tickets.total_12m > 0) {
       bloques.push(h('div', { class: 'tarjeta grafico' }, h('p', { class: 'etiqueta' }, 'Tickets por mes'), barras(p.tickets.serie.map((s) => ({ ...s, n: s.tickets })), [{ clave: 'n', color: 'var(--serie-2)', nombre: 'Tickets' }], { etiqueta: 'Tickets abiertos por mes', entero: true }),
@@ -93,5 +100,5 @@ export function crearPanelCliente(U) {
     }) }, 'Descargar Excel');
   }
 
-  return { panel, botonExcel };
+  return { panel, paginas, botonExcel };
 }
