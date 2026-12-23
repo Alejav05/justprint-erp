@@ -99,9 +99,9 @@ export function crearCobranzas(U) {
   async function abrirDetalle(id, alCambiar) {
     const previo = document.activeElement;
     const velo = h('div', { class: 'cajon-velo' }); const cajon = h('aside', { class: 'cajon', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Detalle de la factura' });
-    const cerrar = () => { velo.remove(); cajon.remove(); document.removeEventListener('keydown', tecla); document.body.style.overflow = ''; previo?.focus?.(); };
+    const cerrar = () => { velo.remove(); cajon.remove(); document.removeEventListener('keydown', tecla); window.removeEventListener('hashchange', cerrar); document.body.style.overflow = ''; previo?.focus?.(); };
     const tecla = (ev) => { if (ev.key === 'Escape') cerrar(); if (ev.key === 'Tab') { const f = [...cajon.querySelectorAll('a[href],button:not([disabled]),input,textarea,select')].filter((e) => e.offsetParent); if (!f.length) return; const a = f[0]; const z = f.at(-1); if (ev.shiftKey && document.activeElement === a) { ev.preventDefault(); z.focus(); } else if (!ev.shiftKey && document.activeElement === z) { ev.preventDefault(); a.focus(); } } };
-    velo.addEventListener('click', cerrar); document.addEventListener('keydown', tecla); document.body.style.overflow = 'hidden';
+    velo.addEventListener('click', cerrar); document.addEventListener('keydown', tecla); window.addEventListener('hashchange', cerrar); document.body.style.overflow = 'hidden';
     document.body.append(velo, cajon);
 
     async function pintar() {

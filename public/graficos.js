@@ -9,12 +9,14 @@ export function crearColumnas({ h, vaciar }) {
     globo.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, x - width / 2))}px`;
     globo.style.top = `${y - height - 16 < 8 ? y + 20 : y - height - 16}px`;
   }
+  // Con el dedo, los valores quedan a la vista hasta tocar otro lado o desplazar la pantalla.
+  document.addEventListener('pointerdown', (ev) => { if (!ev.target.closest?.('.columna')) cerrar(); });
   window.addEventListener('hashchange', cerrar); window.addEventListener('scroll', cerrar, { passive: true });
 
   /** Agrupa las barras de un mes. `zona` es el rectángulo que responde al puntero, más grande que las barras. */
   return function columna({ zona, titulo, filas, barras, orden = 0 }) {
     return h('g', { class: 'columna', role: 'img', style: `--orden:${orden}`, 'aria-label': `${titulo}: ${filas.map(([n, v]) => `${n} ${v}`).join(', ')}`,
-      onpointermove: (ev) => mostrar(ev, titulo, filas), onpointerdown: (ev) => mostrar(ev, titulo, filas), onpointerleave: cerrar },
+      onpointermove: (ev) => mostrar(ev, titulo, filas), onpointerdown: (ev) => mostrar(ev, titulo, filas), onpointerleave: (ev) => { if (ev.pointerType !== 'touch') cerrar(); } },
     h('rect', { ...zona, fill: 'transparent' }), h('g', { class: 'columna-barras' }, barras));
   };
 }
