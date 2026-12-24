@@ -64,12 +64,13 @@ export function crearGraficos({ h, columna, mesCorto, fecha }) {
     return svg;
   }
 
-  /** Doce meses en miniatura, para comparar filas de una lista. El último, que está en curso, queda más claro. */
+  /** Doce meses en miniatura, para comparar filas de una lista. El último, que está en curso, queda más claro. Lo negativo baja desde la línea del cero, en rojo. */
   function chispa(serie, { nombre = 'Páginas', llenar = false } = {}) {
-    const W = 120; const H = 32; const max = Math.max(1, ...serie.map((s) => s.paginas)); const ancho = W / serie.length;
+    const W = 120; const H = 32; const max = Math.max(1, ...serie.map((s) => s.paginas)); const min = Math.min(0, ...serie.map((s) => s.paginas)); const ancho = W / serie.length;
+    const escala = (H - 2) / (max - min); const cero = H + min * escala;
     return h('svg', { class: 'chispa', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: llenar ? 'none' : null, role: 'img', 'aria-label': `${nombre} por mes` }, serie.map((s, i) => columna({
-      zona: { x: i * ancho, y: 0, width: ancho, height: H }, orden: i, titulo: `${mesCorto(s.periodo)} ${s.periodo.slice(0, 4)}`, filas: [[nombre, num(s.paginas), 'var(--serie-1)']],
-      barras: (() => { const alto = s.paginas ? Math.max(2, (H - 2) * (s.paginas / max)) : 1.5; return h('rect', { x: i * ancho + 1, y: H - alto, width: ancho - 2, height: alto, rx: 1.5, fill: s.paginas ? 'var(--serie-1)' : 'var(--borde)', opacity: i === serie.length - 1 ? 0.55 : 1 }); })() })));
+      zona: { x: i * ancho, y: 0, width: ancho, height: H }, orden: i, titulo: `${mesCorto(s.periodo)} ${s.periodo.slice(0, 4)}`, filas: [[nombre, num(s.paginas), s.paginas < 0 ? 'var(--r)' : 'var(--serie-1)']],
+      barras: (() => { const alto = s.paginas ? Math.max(2, Math.abs(s.paginas) * escala) : 1.5; return h('rect', { x: i * ancho + 1, y: s.paginas < 0 ? Math.min(cero, H - alto) : cero - alto, width: ancho - 2, height: alto, rx: 1.5, fill: s.paginas < 0 ? 'var(--r)' : s.paginas ? 'var(--serie-1)' : 'var(--borde)', opacity: i === serie.length - 1 ? 0.55 : 1 }); })() })));
   }
 
   const leyenda = (items) => h('div', { class: 'leyenda' }, items.map(([c, t]) => h('span', null, h('i', { style: `background:${c}` }), t)));

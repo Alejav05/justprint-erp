@@ -73,6 +73,10 @@ export default async function rutasTableros(app, { db }) {
     const topClientes = [...porCliente.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, usd]) => ({ cliente_id: id, cliente: nombres[id], usd: redondear(usd) }));
 
     const abonos = await abonosUsd(db);
+    // "Clientes por abono" mira solo clientes activos: uno dado de baja puede conservar su contrato vigente y no por eso suma.
+    const activos = new Set((await db('clientes').whereNull('deleted_at').where({ estado: 'activo' }).select('id')).map((c) => c.id));
+    const deActivos = Object.entries(abonos.porCliente).filter(([id]) => activos.has(Number(id)));
+    const sumaActivos = (campo) => deActivos.reduce((s, [, a]) => s + a[campo], 0);
 
     const tickets = await db('tickets').whereNull('tickets.deleted_at').whereNotIn('tickets.estado', ['resuelto', 'cerrado'])
       .join('clientes', 'clientes.id', 'tickets.cliente_id')
@@ -114,9 +118,9 @@ export default async function rutasTableros(app, { db }) {
     return {
       moneda: 'USD', neto: true, periodo_actual: h.slice(0, 7),
       clientes: { activo: clientes.activo ?? 0, prospecto: clientes.prospecto ?? 0, inactivo: clientes.inactivo ?? 0 },
-      contratos_vigentes: abonos.contratos,
+      contratos_vigentes: sumaActivos('contratos'),
       alcance: todos ? 'todos' : 'facturan',
-      abono_mensual: redondear(todos ? abonos.total + abonos.noFacturable : abonos.total), abono_no_facturable: todos ? 0 : redondear(abonos.noFacturable),
+      abono_mensual: redondear(sumaActivos('abono') + (todos ? sumaActivos('noFacturable') : 0)), abono_no_facturable: todos ? 0 : redondear(sumaActivos('noFacturable')),
       por_cobrar: { usd: redondear(porCobrar), facturas: porCobrarN },
       borradores: { usd: redondear(borradores), facturas: borradoresN },
       serie: periodos.map((p) => ({ ...serie[p], facturado: redondear(serie[p].facturado), cobrado: redondear(serie[p].cobrado), sin_comprobante: redondear(serie[p].sin_comprobante) })),
@@ -125,7 +129,7 @@ export default async function rutasTableros(app, { db }) {
       sla: await kpiSla(db),
       cotizacion: await ultimaCotizacion(db),
       equipos: { instalado: equiposPorEstado.instalado ?? 0, deposito: equiposPorEstado.deposito ?? 0, reparacion: equiposPorEstado.reparacion ?? 0, marcas: marcas.map((m) => ({ marca: m.marca, n: Number(m.n) })).sort((a, b) => b.n - a.n) },
-      abonos: Object.keys(abonos.porCliente).map((id) => ({ cliente_id: Number(id), cliente: nombre(id), usd: redondear(abonoDe(id)) })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd),
+      abonos: deActivos.map(([id]) => ({ cliente_id: Number(id), cliente: nombre(id), usd: redondear(abonoDe(id)) })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd),
       por_vencer: vencimientos(contratos, sumarMeses(h, 6)).slice(0, 8).map((c) => ({ id: c.id, cliente: nombre(c.cliente_id), contrato: c.nombre, vence: c.vence, usd: redondear(abonoDe(c.cliente_id)) })),
       cierre: cierre && { periodo: cierre.periodo, siguiente: cierre.siguiente, contratos: cierre.resumen.contratos, pasos: Object.fromEntries(Object.entries(cierre.pasos).map(([k, p]) => [k, { hechos: p.hechos, total: p.total, faltan: p.items.length, estado: p.estado }])) },
       resultado: costos && { ...resultado({ periodos, facturas, costos, nombre, tipo: nombreTipo }), equipos_sin_costo: Number(sinCosto.n) },
