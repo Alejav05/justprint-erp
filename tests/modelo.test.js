@@ -11,9 +11,9 @@ test('las migraciones crean las tablas del modelo, y se pueden revertir', async 
   const db = knexLib(knexfile.test);
   await db.migrate.latest();
   const nombres = (await tablas(db)).map((t) => t.name);
-  assert.equal(nombres.length, 72);
+  assert.equal(nombres.length, 73);
   assert.ok(nombres.includes('sesiones'));
-  for (const esperada of ['diagnosticos_equipo', 'cartera_asignaciones', 'ticket_eventos', 'cobro_aplicaciones', 'contrato_condiciones', 'audit_log']) {
+  for (const esperada of ['diagnosticos_equipo', 'equipo_accesorios', 'cartera_asignaciones', 'ticket_eventos', 'cobro_aplicaciones', 'contrato_condiciones', 'audit_log']) {
     assert.ok(nombres.includes(esperada), `falta ${esperada}`);
   }
   await db.migrate.rollback(undefined, true);

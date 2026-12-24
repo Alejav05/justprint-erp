@@ -49,8 +49,8 @@ export function crearFichaEquipo(U) {
         formulario('Instalar en un cliente', { campos: [campo('Cliente y contrato', sel), campo('Local', sede), c.nodo], boton: 'Instalar equipo', listo: 'Equipo instalado', enviar: () => mover({ accion: 'instalar', contrato_id: Number(sel.value), ...(sede.value ? { sede_id: Number(sede.value) } : {}), ...c.valor() }) });
       }],
       baja: ['Dar de baja', () => {
-        const motivo = h('input', { type: 'text', required: true, minlength: 3, maxlength: 255, placeholder: 'Por ejemplo: sin arreglo, vendido' });
-        formulario('Dar de baja', { campos: [h('p', { class: 'apoyo', style: 'margin-top:0' }, `${nombre}, serie ${e.numero_serie}, no se va a poder instalar más. Su historia queda.`), campo('Motivo', motivo)], boton: 'Dar de baja', clase: 'btn-peligro', listo: 'Equipo dado de baja', enviar: () => mover({ accion: 'baja', motivo: motivo.value.trim() }) });
+        const motivo = h('input', { type: 'text', required: true, minlength: 3, maxlength: 255, placeholder: 'Por ejemplo: sin arreglo, vendido' }); const precio = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', placeholder: 'Vacío si no se vendió' }); const moneda = elegir([['USD', 'USD'], ['ARS', 'Pesos']]);
+        formulario('Dar de baja', { campos: [h('p', { class: 'apoyo', style: 'margin-top:0' }, `${nombre}, serie ${e.numero_serie}, no se va a poder instalar más. Su historia queda.`), campo('Motivo', motivo), puede('costos.cargar') && h('div', { class: 'dos-col' }, campo('Precio de venta', precio), campo('Moneda', moneda))], boton: 'Dar de baja', clase: 'btn-peligro', listo: 'Equipo dado de baja', enviar: () => mover({ accion: 'baja', motivo: motivo.value.trim(), ...(precio.value === '' ? {} : { venta_importe: Number(precio.value), venta_moneda: moneda.value }) }) });
       }],
     };
     const principal = e.estado === 'instalado' ? 'lectura' : 'instalar';
@@ -97,13 +97,13 @@ export function crearFichaEquipo(U) {
         bajo && kpiTarjeta('Toner más bajo', `${bajo.nivel}%`, `${bajo.nombre} · ${fecha(bajo.fecha)}`, bajo.nivel < 15 ? 'alerta' : ''),
         puede('tickets.ver') && kpiTarjeta('Tickets abiertos', num(abiertos), `${num(e.linea.filter((x) => x.tipo === 'servicio').length)} en total`, abiertos ? 'alerta' : '')),
       graficos.length > 1 ? h('div', { class: 'rejilla dos-iguales' }, graficos) : '',
+      costo,
       h('div', { class: 'rejilla dos-iguales sueltas' }, h('div', null, graficos.length === 1 && graficos, lineaDeTiempo(e), lecturas), h('div', null,
         h('div', { class: 'tarjeta' }, h('h2', null, 'Datos'), h('dl', { class: 'datos una', style: 'margin:0' },
           e.puede_editar ? [corregir('Serie', 'numero_serie', { requerido: true, max: 80 }), corregir('Modelo', 'modelo_id', { tipo: 'opciones', requerido: true, mostrar: (v) => (v === e.modelo_id ? `${e.marca} ${e.modelo}` : null), opciones: () => api('/api/modelos').then((l) => l.map((m) => [m.id, `${m.marca} ${m.modelo}`])) })] : null,
           fila('Tipo', color ? 'Color' : 'Monocromo'), fila('Cliente', cliente() || (e.ubicacion ?? '—')), fila('Local', e.sede), fila('Contrato', e.contrato), corregir('Fecha de compra', 'fecha_adquisicion', { tipo: 'fecha' })),
-        h('p', { class: 'etiqueta', style: 'margin:14px 0 4px' }, 'Observaciones'), corregir('Observaciones', 'observaciones', { tipo: 'parrafo', max: 2000, bloque: true, sinDato: 'Sin observaciones.' })),
-        costo)));
-    tarjetaCosto(id).then((t) => { if (t) costo.replaceWith(t); }).catch(() => {}); // el hueco ya está en pantalla
+        h('p', { class: 'etiqueta', style: 'margin:14px 0 4px' }, 'Observaciones'), corregir('Observaciones', 'observaciones', { tipo: 'parrafo', max: 2000, bloque: true, sinDato: 'Sin observaciones.' })))));
+    tarjetaCosto(id, { formulario, campo, elegir }).then((t) => { if (t) costo.replaceWith(t); }).catch(() => {}); // el hueco ya está en pantalla
   }
 
   return { vistaEquipo };

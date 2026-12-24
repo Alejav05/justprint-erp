@@ -9,6 +9,7 @@ import { estadoAjustes } from '../lib/ajuste_contrato.js';
 import { aplicaEnvio } from '../lib/aviso_factura.js';
 import { cobranza, impresion, porVencer as vencimientos, resultado, servicio, sumarMeses, ventas } from '../lib/direccion.js';
 import { ETAPAS_LEAD } from '../lib/catalogo.js';
+import { movimientosDe, planesDe, residualDe } from '../lib/amortizacion.js';
 import { nombreTipo } from './costos.js';
 import { evolucionDeClientes } from './evolucion.js';
 import { kpiSla, estadoSla, mesBA } from '../lib/servicio.js';
@@ -97,7 +98,7 @@ export default async function rutasTableros(app, { db }) {
     const [mesPrevio] = ultimosPeriodos(h, 2); const feriados = await cargarFeriados(db); const ahora = Date.now();
     const [cierre, costos, sinCosto, aplicaciones, historicos, evolucion, leads, contratos] = await Promise.all([
       tiene('facturas.emitir') ? cierreDelMes(db, mesPrevio, { hoy: h, liquidar, estadoAjustes, aplicaEnvio }) : null,
-      tiene('costos.ver') ? db('costos').whereNull('deleted_at').where('fecha', '>=', desdeSerie).select('fecha', 'tipo', 'importe_usd', 'cliente_id') : null,
+      tiene('costos.ver') ? db('costos').whereNull('deleted_at').where('fecha', '>=', desdeSerie).select('fecha', 'tipo', 'importe_usd', 'cliente_id', 'origen') : null,
       tiene('costos.ver') ? db('equipos').whereNull('deleted_at').whereNot('estado', 'baja').whereNull('costo_usd').where((w) => w.whereNull('costo_adquisicion').orWhere('costo_adquisicion', '<=', 0)).count({ n: '*' }).first() : null,
       db('cobro_aplicaciones as a').join('cobros as c', 'c.id', 'a.cobro_id').join('facturas as f', 'f.id', 'a.factura_id').whereNull('c.deleted_at').where('c.fecha_cobro', '>=', desdeSerie).modify((q) => { if (!todos) q.whereNotNull('f.entidad_facturante_id'); })
         .select('c.fecha_cobro', 'a.importe', 'f.total', 'f.neto_usd'),
@@ -105,6 +106,7 @@ export default async function rutasTableros(app, { db }) {
       tiene('contadores.ver') ? evolucionDeClientes(db, null) : null,
       tiene('leads.ver') ? db('leads').leftJoin('usuarios as u', 'u.id', 'leads.responsable_id').whereNull('leads.deleted_at').whereNotIn('leads.etapa', ['ganado', 'perdido']).select('leads.*', 'u.nombre as responsable') : null,
       db('contratos').whereNull('deleted_at').where('estado', 'vigente').select('id', 'cliente_id', 'nombre', 'fecha_inicio', 'duracion_meses')]);
+    const planes = costos ? await planesDe(db) : []; const cuentas = { periodos, facturas, nombre, tipo: nombreTipo };
     const marcas = await db('equipos as e').join('modelos_equipo as m', 'm.id', 'e.modelo_id').whereNull('e.deleted_at').where('e.estado', 'instalado').groupBy('m.marca').select('m.marca').count({ n: '*' });
     const abonoDe = (id) => { const a = abonos.porCliente[id]; return a ? a.abono + (todos ? a.noFacturable : 0) : 0; };
 
@@ -132,7 +134,9 @@ export default async function rutasTableros(app, { db }) {
       abonos: deActivos.map(([id]) => ({ cliente_id: Number(id), cliente: nombre(id), usd: redondear(abonoDe(id)) })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd),
       por_vencer: vencimientos(contratos, sumarMeses(h, 6)).slice(0, 8).map((c) => ({ id: c.id, cliente: nombre(c.cliente_id), contrato: c.nombre, vence: c.vence, usd: redondear(abonoDe(c.cliente_id)) })),
       cierre: cierre && { periodo: cierre.periodo, siguiente: cierre.siguiente, contratos: cierre.resumen.contratos, pasos: Object.fromEntries(Object.entries(cierre.pasos).map(([k, p]) => [k, { hechos: p.hechos, total: p.total, faltan: p.items.length, estado: p.estado }])) },
-      resultado: costos && { ...resultado({ periodos, facturas, costos, nombre, tipo: nombreTipo }), equipos_sin_costo: Number(sinCosto.n) },
+      // Las dos vistas: Contable (la cuota de cada equipo) y Negocio (el equipo entero cuando entra).
+      resultado: costos && { ...resultado({ ...cuentas, costos }), negocio: resultado({ ...cuentas, costos: [...costos.filter((k) => k.origen !== 'amortizacion'), ...planes.flatMap((p) => movimientosDe(p, { pases: true })).map((m) => ({ ...m, tipo: 'equipo' }))] }),
+        residual: redondear(planes.reduce((t, p) => t + residualDe(p), 0)), equipos_residual: planes.filter((p) => residualDe(p) > 0).length, equipos_sin_costo: Number(sinCosto.n) },
       cobranza: cobranza({ periodos, facturas: abiertasF, saldoUsd: (f) => Number(f.neto_usd ?? 0) - usdCobrado(f), aplicaciones, hoy: h, nombre }),
       servicio: servicio({ periodos, tickets: historicos, abiertos: tickets, vencido: (t) => Boolean(estadoSla(t, feriados, ahora)?.vencido), mes: (x) => mesBA(deSql(x)) }),
       impresion: evolucion && impresion({ ...evolucion.total, clientes: evolucion.clientes }),

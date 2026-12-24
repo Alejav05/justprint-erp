@@ -1,4 +1,5 @@
 import { continuidadDe, recalcularEquipo } from '../lib/amortizacion.js';
+import { ventaDe } from './equipos_negocio.js';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { auditar } from '../lib/audit.js';
@@ -39,7 +40,7 @@ const moverSchema = z.discriminatedUnion('accion', [
     accion: z.literal('retirar'), destino: z.enum(['deposito', 'reparacion']),
     contador_negro: z.number().int().min(0), contador_color: z.number().int().min(0).optional(), motivo: z.string().max(255).optional(),
   }),
-  z.object({ accion: z.literal('baja'), motivo: z.string().trim().min(3).max(255) }),
+  z.object({ accion: z.literal('baja'), motivo: z.string().trim().min(3).max(255), venta_importe: z.number().min(0).max(1e9).optional(), venta_moneda: z.enum(['USD', 'ARS']).default('USD') }),
 ]);
 
 export default async function rutasEquipos(app, { db }) {
@@ -117,7 +118,7 @@ export default async function rutasEquipos(app, { db }) {
     // Páginas del período = diferencia entre las dos últimas lecturas (si hay).
     const [l1, l0] = lecturas;
     const periodo = l1 && l0 ? { negro: l1.contador_negro - l0.contador_negro, color: l1.contador_color - l0.contador_color, desde: l0.fecha, hasta: l1.fecha } : null;
-    const { password_hash, costo_adquisicion, ...resto } = e; // el costo del equipo es interno: se pide aparte con permiso de costos
+    const { password_hash, costo_adquisicion, costo_accesorios, costo_usd, vida_util_meses, venta_importe, venta_moneda, venta_usd, ...resto } = e; // el costo del equipo es interno: se pide aparte con permiso de costos
     return { ...resto, asignaciones, lecturas, tickets, movimientos, periodo, paginas, toner: nivelesDeToner(estadosDia.slice(-90)), linea, puede_editar: puede(req.ctx, 'equipos.editar') };
   });
 
@@ -233,10 +234,12 @@ export default async function rutasEquipos(app, { db }) {
       });
     } else {
       if (abierta) return error(reply, 409, 'retirar_primero');
+      if (d.venta_importe != null && !req.ctx.permisos.has('costos.cargar')) return error(reply, 403, 'sin_permiso');
+      const venta = d.venta_importe == null ? {} : await ventaDe(db, { importe: d.venta_importe, moneda: d.venta_moneda }, hoy()); if (!venta) return error(reply, 400, 'sin_cotizacion');
       await db.transaction(async (trx) => {
-        await trx('equipos').where({ id: e.id }).update({ estado: 'baja', fecha_baja: hoy(), updated_by: req.ctx.id, updated_at: trx.fn.now() });
+        await trx('equipos').where({ id: e.id }).update({ estado: 'baja', fecha_baja: hoy(), ...venta, updated_by: req.ctx.id, updated_at: trx.fn.now() });
         await trx('movimientos_equipo').insert({ equipo_id: e.id, motivo: `Baja: ${d.motivo}`, usuario_id: req.ctx.id });
-        await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'equipos', e.id, { estado: e.estado }, { estado: 'baja', motivo: d.motivo });
+        await auditar(trx, { usuarioId: req.ctx.id, ip: req.ip }, 'editar', 'equipos', e.id, { estado: e.estado }, { estado: 'baja', motivo: d.motivo, ...venta });
       });
     }
     // La amortización sigue al equipo: si falla el recálculo, el movimiento ya hecho no se pierde (se rehace solo todos los días).

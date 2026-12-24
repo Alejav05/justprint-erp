@@ -218,7 +218,7 @@ test('un accesorio que entró como insumo por remito pasa al costo del equipo y 
   await llamar('PATCH', `/api/equipos/${e}/costo`, { costo_adquisicion: 324, moneda: 'USD' });
   const r = await llamar('POST', `/api/costos/${k}/pasar-a-accesorio`); assert.equal(r.statusCode, 200); assert.equal(r.json().accesorios, 36);
   assert.ok((await db('costos').where({ id: k }).first()).deleted_at, 'el insumo del remito se da de baja');
-  const c = (await llamar('GET', `/api/equipos/${e}/costo`)).json(); assert.equal(c.costo_usd, 360); assert.equal(c.costo_accesorios, 36);
+  const c = (await llamar('GET', `/api/equipos/${e}/costo`)).json(); assert.equal(c.costo_usd, 360); assert.deepEqual(c.accesorios.map((a) => [a.fecha, a.importe_usd, a.de_costos]), [['2026-01-05', 36, true]]);
   assert.equal((await llamar('POST', `/api/costos/${k}/pasar-a-accesorio`)).statusCode, 404, 'no se puede pasar dos veces');
 });
 

@@ -1,6 +1,6 @@
 // Cobranzas y negocio del cliente. Recibe las utilidades de app.js para no depender de ellas por importación.
 export function crearCobranzas(U) {
-  const { h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto } = U;
+  const { h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto, graficos, vistas, kpiTarjeta } = U;
 
   const ERR = {
     promesa_sin_fecha: 'Para una promesa de pago, indicá la fecha prometida.', proxima_en_el_pasado: 'El seguimiento tiene que ser desde hoy en adelante.', fecha_futura: 'La fecha no puede ser futura.',
@@ -212,7 +212,8 @@ export function crearCobranzas(U) {
     if (n) gracia = gracia ?? GRACIA_FALLBACK;
     const nodo = h('div');
     if (n) {
-      nodo.append(fotoNegocio(n), indicadoresNegocio(n), graficoNegocio(n), equiposNegocio(n));
+      const cuerpo = h('div', { class: 'pila-costos' }); const pintar = () => vaciar(cuerpo).append(...partesNegocio(n));
+      nodo.append(vistas.selector({ negocio: '¿Ya recuperé lo que puse en este cliente?', contable: '¿Este cliente me deja ganancia todos los meses?' }, pintar), cuerpo); pintar();
     }
     if (pc) {
       nodo.append(h('div', { class: 'carril' }, h('h2', null, 'Por cobrar'), h('p', null, 'El flujo del dinero, aparte de la rentabilidad: lo facturado que todavía no se cobró.')));
@@ -225,162 +226,79 @@ export function crearCobranzas(U) {
     vaciar(destino).append(nodo);
   }
 
-  const signoUsd = (v) => `${v < 0 ? '−' : ''}${usd(Math.abs(v))}`;
+  const tono = (v) => (Math.round(v) < 0 ? 'neg' : 'pos');
 
-  /** Lo que entra y lo que sale, con el equipo entero (plata puesta) y con el equipo repartido en su vida útil. */
-  function fotoNegocio(n) {
-    const f = n.foto; const fila = (rot, a, b, fuerte) => h('tr', { class: fuerte ? 'total' : '' }, h('td', null, fuerte ? h('b', null, rot) : rot), h('td', { class: 'num' }, a == null ? '' : (fuerte ? h('b', null, signoUsd(a)) : signoUsd(a))), h('td', { class: 'num' }, b == null ? '' : (fuerte ? h('b', null, signoUsd(b)) : signoUsd(b))));
-    const g = (c, k) => -f[c][k]; const hayOtros = f.completa.otros > 0;
-    return h('div', null, h('div', { class: 'carril' }, h('h2', null, 'Foto del negocio'), h('p', null, 'Lo que entra y lo que sale. A la izquierda, el equipo cuenta entero desde que llega; a la derecha, repartido en su vida útil.')),
-      h('div', { class: 'tarjeta', style: 'padding:6px 8px' }, h('table', { class: 'foto' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', { class: 'num' }, 'Plata puesta'), h('th', { class: 'num' }, 'Equipo repartido'))),
-        h('tbody', null, fila('Ingresos facturados', f.ingresos, f.ingresos), h('tr', null, h('td', { class: 'apoyo', colspan: '3' }, 'Gastos')),
-          fila('Equipo y accesorios', g('completa', 'equipo'), g('amortizada', 'equipo')), fila('Insumos', g('completa', 'insumos'), g('amortizada', 'insumos')), fila('Mano de obra', g('completa', 'mano_de_obra'), g('amortizada', 'mano_de_obra')), hayOtros ? fila('Otros costos', g('completa', 'otros'), g('amortizada', 'otros')) : null,
-          fila('Total de gastos', g('completa', 'total'), g('amortizada', 'total')), fila('Rentabilidad', f.completa.rentabilidad, f.amortizada.rentabilidad, true))),
-        f.arranque_insumos > 0 ? h('p', { class: 'apoyo', style: 'margin:8px 12px 10px' }, `Los insumos incluyen ${usd(f.arranque_insumos)} del primer mes (kit de arranque).`) : null));
+  /** El negocio de un cliente en la vista elegida: la cuenta que une las dos, los ritmos, el gráfico, de dónde sale cada número y sus equipos. */
+  function partesNegocio(n) {
+    const v = vistas.vista(); const negocio = n.foto.completa.rentabilidad; const contable = n.foto.amortizada.rentabilidad; const r = n.ritmo;
+    if (!n.serie.length) return [h('div', { class: 'tarjeta vacio' }, h('b', null, 'Todavía no hay movimientos'), 'Este cliente no tiene facturas ni costos cargados.')];
+    const parte = (k, t, valor, clase) => h('div', { class: v === k ? 'sel' : '' }, h('span', null, t), h('b', { class: clase }, usd(valor)));
+    const frase = () => {
+      if (n.sin_costos) return 'No hay costos cargados para este cliente: el resultado todavía no es real.';
+      if (v === 'negocio') {
+        if (negocio >= 0) return [`Ya recuperaste lo que pusiste${n.recupero.mes_recupero ? ` (desde ${nombreMes(n.recupero.mes_recupero)})` : ''} y van `, h('b', null, usd(negocio)), ' a favor.'];
+        return ['Te faltan ', h('b', null, usd(-negocio)), ' para recuperar lo que pusiste.', r?.meses_para_recuperar ? ` Al ritmo actual, son unos ${plural(r.meses_para_recuperar, 'mes', 'meses')} más.` : r ? ' Con el ritmo actual no se recupera.' : ''];
+      }
+      return r ? ['Deja ', h('b', null, usd(r.aporte_mensual)), ` por mes en promedio en los últimos ${r.meses_base} meses, con la cuota de los equipos descontada.`] : 'Todavía no hay meses suficientes para calcular cuánto deja por mes.';
+    };
+    return [h('div', { class: 'tarjeta' }, h('div', { class: 'cuenta' }, parte('negocio', 'Negocio', negocio, tono(negocio)), h('i', null, '+'), parte('residual', 'Costo residual', n.residual), h('i', null, '='), parte('contable', 'Contable', contable, tono(contable))), h('p', { class: 'frase' }, frase())),
+      ritmos(n), graficoNegocio(n, v), fotoNegocio(n, v), equiposNegocio(n)];
   }
 
-  /** Tres números de lectura rápida: dónde estoy, cuánto aporta el negocio por mes y cuándo recupero. */
-  function indicadoresNegocio(n) {
-    const f = n.foto; const r = n.ritmo; const kpi = (rot, v, nota, c) => h('div', { class: 'tarjeta kpi' }, h('div', { class: 'rotulo' }, rot), h('div', { class: `valor ${c ?? ''}` }, v), nota && h('div', { class: 'nota' }, nota));
-    const hoyR = f.completa.rentabilidad; const hayEquipo = n.recupero.invertido > 0;
-    const tarjetas = [kpi('Rentabilidad hoy', signoUsd(hoyR), hoyR < 0 ? `Te faltan ${usd(-hoyR)} para recuperar lo invertido` : 'Ya recuperaste lo invertido', hoyR >= 0 ? 'pos' : 'neg')];
-    tarjetas.push(r ? kpi('Aporte mensual', signoUsd(r.aporte_mensual), `Promedio de los últimos ${r.meses_base} meses, con el equipo repartido${r.margen != null ? ` · margen ${String(r.margen).replace('.', ',')} %` : ''}`, r.aporte_mensual >= 0 ? 'pos' : 'neg') : kpi('Aporte mensual', '—', 'Hacen falta al menos 2 meses después del arranque'));
-    if (hayEquipo && r && r.meses_para_recuperar === 0) tarjetas.push(kpi('Recuperás en', 'Recuperado', null, 'pos'));
-    else if (hayEquipo && r && r.meses_para_recuperar != null) tarjetas.push(kpi('Recuperás en', `~${r.meses_para_recuperar} ${r.meses_para_recuperar === 1 ? 'mes' : 'meses'} más`, `Al ritmo de los últimos ${r.meses_base} meses: mes ${r.mes_desde_inicio} desde el inicio. Tu meta: 12 a 14`, r.mes_desde_inicio <= 14 ? 'pos' : 'neg'));
-    else tarjetas.push(kpi('Recuperás en', '—', hayEquipo ? (r ? 'Con el ritmo actual no se recupera' : 'Todavía no hay ritmo suficiente') : 'Sin equipos con costo cargado'));
-    return h('div', { class: 'rejilla negocio-kpis kpis3' }, ...tarjetas);
+  /** Cuánto aporta por mes y cuándo se recupera lo puesto. */
+  function ritmos(n) {
+    const r = n.ritmo; const hayEquipo = n.recupero.invertido > 0; const pct = r?.margen == null ? '' : ` · margen ${String(r.margen).replace('.', ',').replace('-', '−')} %`;
+    const mes = r?.meses_para_recuperar;
+    return h('div', { class: 'rejilla negocio-kpis' },
+      r ? kpiTarjeta('Aporte antes de equipos', usd(r.aporte_operativo), 'por mes: ingresos menos insumos y mano de obra') : kpiTarjeta('Aporte antes de equipos', '—', 'Hacen falta al menos 2 meses después del arranque'),
+      r ? kpiTarjeta('Aporte con la cuota', usd(r.aporte_mensual), `por mes, últimos ${r.meses_base} meses${pct}`) : kpiTarjeta('Aporte con la cuota', '—', 'Todavía no hay ritmo suficiente'),
+      kpiTarjeta('Puesto en equipos', usd(n.recupero.invertido), hayEquipo ? 'su costo al entrar a este cliente' : 'Sin equipos con costo cargado'),
+      !hayEquipo || !r || mes == null ? kpiTarjeta('Recuperás en', '—', !hayEquipo ? 'Sin equipos con costo cargado' : r ? 'Con el ritmo actual no se recupera' : 'Todavía no hay ritmo suficiente')
+        : mes === 0 ? kpiTarjeta('Recuperás en', 'Recuperado') : kpiTarjeta('Recuperás en', `~${plural(mes, 'mes', 'meses')} más`, `mes ${r.mes_desde_inicio} desde el inicio. Tu meta: 12 a 14`));
   }
 
-  /** Equipos del negocio: resumen y, con muchos equipos, los que más cuestan por página primero. */
+  /** El resultado acumulado en las dos vistas, o los ingresos y costos de cada mes en la elegida. */
+  function graficoNegocio(n, v) {
+    let modo = 'acum'; const lienzo = h('div'); const seg = h('div', { class: 'seg-chico', role: 'group', 'aria-label': 'Cómo ver el gráfico' }); const titulo = h('h2');
+    const pintar = () => {
+      [...seg.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === modo))); titulo.textContent = modo === 'acum' ? 'Resultado acumulado, en USD' : 'Ingresos y costos por mes, en USD';
+      const S = modo === 'acum' ? [{ clave: 'negocio', nombre: 'Negocio', color: 'var(--serie-3)', fuerte: v === 'negocio' }, { clave: 'contable', nombre: 'Contable', color: 'var(--serie-1)', fuerte: v === 'contable' }]
+        : [{ clave: 'ingresos', nombre: 'Ingresos', color: 'var(--serie-1)' }, { clave: 'costos', nombre: v === 'negocio' ? 'Costos con equipos enteros' : 'Costos con cuotas', color: 'var(--serie-3)' }];
+      const datos = modo === 'acum' ? n.serie.map((s) => ({ periodo: s.mes, negocio: Math.round(s.acum_recupero), contable: Math.round(s.acum_resultado) }))
+        : n.serie.slice(-24).map((s) => ({ periodo: s.mes, ingresos: Math.round(s.ingresos), costos: Math.round(v === 'negocio' ? s.ingresos - s.recupero : s.egresos) }));
+      vaciar(lienzo).append((modo === 'acum' ? graficos.lineas : graficos.barras)(datos, S, { etiqueta: titulo.textContent, amplio: true }), graficos.leyenda(S.map((k) => [k.color, k.nombre])));
+    };
+    [['acum', 'Acumulado'], ['mes', 'Por mes']].forEach(([m, t]) => seg.append(h('button', { type: 'button', 'data-m': m, onclick: () => { modo = m; pintar(); } }, t)));
+    pintar(); return h('div', { class: 'tarjeta grafico' }, h('div', { class: 'cab-grafico' }, titulo, seg), lienzo);
+  }
+
+  /** De dónde sale el resultado de cada vista. Solo cambia la fila de equipos. */
+  function fotoNegocio(n, v) {
+    const f = n.foto; const celda = (x, fuerte, elegida) => h('td', { class: 'num' }, fuerte || elegida ? h('b', null, usd(x)) : usd(x));
+    const fila = (rot, a, b, fuerte) => h('tr', { class: fuerte ? 'total' : '' }, h('td', null, rot), celda(a, fuerte, v === 'negocio'), celda(b, fuerte, v === 'contable')); const g = (rot, k) => fila(rot, -f.completa[k], -f.amortizada[k]);
+    return h('div', { class: 'tarjeta' }, h('h2', null, 'De dónde sale'), h('table', { class: 'foto' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', { class: 'num' }, 'Negocio'), h('th', { class: 'num' }, 'Contable'))),
+      h('tbody', null, fila('Ingresos facturados', f.ingresos, f.ingresos), g('Equipos y accesorios', 'equipo'), g('Insumos', 'insumos'), g('Mano de obra', 'mano_de_obra'), f.completa.otros !== 0 && g('Otros costos', 'otros'), g('Total de costos', 'total'), fila('Resultado', f.completa.rentabilidad, f.amortizada.rentabilidad, true))),
+    f.arranque_insumos > 0 && h('p', { class: 'apoyo', style: 'margin:10px 0 0' }, `Los insumos incluyen ${usd(f.arranque_insumos)} del primer mes (kit de arranque).`));
+  }
+
+  /** Los equipos del cliente, los que más cuestan por página primero. */
   function equiposNegocio(n) {
     const lista = n.equipos; if (!lista.length) return h('div');
-    const vig = lista.filter((e) => e.vigente); const conCosto = vig.filter((e) => e.costo_usd != null); const inv = conCosto.reduce((t, e) => t + e.costo_usd, 0); const libros = conCosto.reduce((t, e) => t + e.valor_en_libros, 0);
-    const pct = inv > 0 ? Math.round(((inv - libros) / inv) * 100) : 0; const sinCosto = vig.length - conCosto.length;
-    const orden = [...lista].sort((a, b) => (b.costo_pagina ?? -1) - (a.costo_pagina ?? -1)); const LIM = 5; let todos = false; let q = '';
-    const cuerpo = h('ul', { class: 'lista' }); const mas = h('button', { class: 'btn-texto', type: 'button' }, ''); const buscar = h('input', { type: 'search', placeholder: 'Buscar por serie o modelo', 'aria-label': 'Buscar equipo', style: 'max-width:280px;margin:8px 0' });
-    const cpp = (v) => `USD ${v.toLocaleString('es-AR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
+    const vig = lista.filter((e) => e.vigente); const sinCosto = vig.filter((e) => e.costo_usd == null).length; const LIM = 5; let todos = false; let q = '';
+    const orden = [...lista].sort((a, b) => Number(b.vigente) - Number(a.vigente) || (b.costo_pagina ?? -1) - (a.costo_pagina ?? -1));
+    const cuerpo = h('tbody'); const mas = h('button', { class: 'btn-texto', type: 'button' }, ''); const buscar = h('input', { type: 'search', placeholder: 'Buscar por serie o modelo', 'aria-label': 'Buscar equipo', style: 'max-width:280px;margin:8px 0' });
+    const cpp = (x) => `USD ${x.toLocaleString('es-AR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`; const num = (rotulo, x, nota) => h('td', { class: 'num', 'data-rotulo': rotulo }, x, nota && h('div', { class: 'apoyo' }, nota));
     const pintar = () => {
       const f = orden.filter((e) => !q || `${e.equipo} ${e.numero_serie}`.toLowerCase().includes(q)); const ver = todos || q ? f : f.slice(0, LIM);
-      vaciar(cuerpo).append(...ver.map((e) => h('li', null, h('span', null, `${e.equipo} · ${e.numero_serie}`, h('div', { class: 'apoyo' }, `${e.vigente ? 'Instalado' : `Retirado${e.retirado ? ` · le faltaban ${usd(e.retirado.valor_en_libros)} por amortizar al salir` : ''}`}${e.costo_usd != null ? ` · costo ${usd(e.costo_usd)} · amortizado ${usd(e.amortizado_en_este_cliente)} acá` : ' · sin costo cargado'}${e.costo_pagina != null ? ` · ${cpp(e.costo_pagina)} por página` : ''}`)), h('b', null, e.costo_usd != null ? `${usd(e.valor_en_libros)} en libros` : '—'))));
+      vaciar(cuerpo).append(...ver.map((e) => h('tr', null, h('td', { 'data-rotulo': 'Equipo' }, h('div', null, h('a', { href: `#/equipos/${e.equipo_id}` }, e.equipo), h('div', { class: 'apoyo' }, `${e.numero_serie} · ${e.vigente ? 'Instalado' : `Retirado${e.retirado ? ` el ${fecha(e.retirado.fecha)}` : ''}`}`))),
+        ...(e.costo_usd == null ? [num('Costo al entrar', 'Sin cargar'), num('Cuota', '—'), num('Cargado acá', '—'), num('Costo residual', '—')]
+          : [num('Costo al entrar', usd(e.costo_al_entrar)), num('Cuota', e.vigente ? usd(e.cuota) : '—'), num('Cargado acá', usd(e.amortizado_en_este_cliente)), num('Costo residual', usd(e.vigente ? e.residual : e.retirado?.valor_en_libros), e.vigente ? 'hoy' : 'al salir')]),
+        num('Por página', e.costo_pagina == null ? '—' : cpp(e.costo_pagina)))));
       mas.style.display = f.length > LIM && !q ? '' : 'none'; mas.textContent = todos ? 'Ver solo los primeros' : `Ver los ${f.length}`;
     };
     mas.addEventListener('click', () => { todos = !todos; pintar(); }); buscar.addEventListener('input', () => { q = buscar.value.trim().toLowerCase(); pintar(); }); pintar();
-    return h('div', { class: 'tarjeta' }, h('h2', null, `Equipos de este negocio · ${plural(vig.length, 'instalado', 'instalados')}`),
-      h('p', { class: 'apoyo' }, `Inversión ${usd(inv)} · valor en libros ${usd(libros)} · amortizado ${pct} %${sinCosto ? ` · ${plural(sinCosto, 'equipo sin costo cargado', 'equipos sin costo cargado')}` : ''}`),
-      lista.length > LIM ? buscar : null, cuerpo, mas);
-  }
-
-  /** Dos miradas sobre el mismo negocio: Recupero (el equipo completo desde el día uno) y Resultado (el equipo repartido en su vida útil). */
-  function graficoNegocio(nBase) {
-    const caja = h('div', { class: 'tarjeta' }); let modo = 'acum'; let vista = nBase.recupero && nBase.recupero.invertido > 0 ? 'recupero' : 'resultado';
-    // En la vista de recupero los costos incluyen el equipo entero (lo que falta amortizar) y devuelven el valor en libros de lo retirado.
-    const datos = () => (vista === 'resultado' ? nBase : { ...nBase, punto_equilibrio: nBase.recupero.mes_recupero, serie: nBase.serie.map((s) => {
-      const costoMes = s.ingresos - s.recupero; const acumCostos = s.acum_ingresos - s.acum_recupero;
-      return { ...s, egresos: costoMes, acum_egresos: acumCostos, resultado: s.recupero, acum_resultado: s.acum_recupero };
-    }) });
-    const mover = h('div', { class: 'seg-chico', role: 'group', 'aria-label': 'Vista del gráfico' });
-    const vistas = h('div', { class: 'seg-chico', role: 'group', 'aria-label': 'Mirada del negocio' });
-    const lienzo = h('div', { class: 'grafico' });
-    const mensaje = () => {
-      const n = datos();
-      if (!n.serie.length) return 'Todavía no hay facturas ni costos para este cliente.';
-      if (n.sin_costos) return 'No hay costos cargados para este cliente, por eso no se puede calcular cuándo los ingresos superan a los costos.';
-      const falta = Math.abs(Math.min(0, n.serie.at(-1).acum_resultado));
-      if (vista === 'recupero') return n.punto_equilibrio ? `Recuperaste lo invertido (equipo, insumos y mano de obra) en ${nombreMes(n.punto_equilibrio)}.` : `Todavía no recuperaste lo invertido: faltan ${usd(falta)} de ingresos.`;
-      return n.punto_equilibrio ? `Con el equipo repartido en su vida útil, los ingresos superaron a los costos en ${nombreMes(n.punto_equilibrio)}.` : `Todavía no superó los costos: faltan ${usd(falta)} de ingresos.`;
-    };
-    const lectura = h('p', { class: 'apoyo', 'aria-live': 'polite', style: 'margin:10px 0 0;min-height:1.4em' });
-    const conclusion = h('p', { class: 'conclusion' }); const ley = h('div', { class: 'leyenda' }); const titulo = h('h2', null, '');
-    const mostrar = (s) => {
-      const ultimo = datos().serie.at(-1); if (modo !== 'acum' || !ultimo) { lectura.textContent = ''; return; }
-      const v = s ?? ultimo; const res = v.acum_resultado;
-      lectura.textContent = `${nombreMes(v.mes)}${s ? '' : ' (último mes)'} · ingresos ${usd(v.acum_ingresos)} · costos ${usd(v.acum_egresos)} · ${vista === 'recupero' ? 'recupero' : 'resultado'} ${res < 0 ? '−' : ''}${usd(Math.abs(res))}`;
-    };
-    function pintar() {
-      const n = datos();
-      [...mover.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === modo)));
-      [...vistas.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === vista)));
-      titulo.textContent = vista === 'recupero' ? 'Recupero de inversión' : 'Resultado con el equipo amortizado';
-      vaciar(lienzo).append(svgNegocio(n, modo, mostrar)); mostrar(null);
-      vaciar(ley).append(h('span', null, h('i', { style: 'background:var(--serie-1)' }), 'Ingresos'), h('span', null, h('i', { style: 'background:var(--serie-3)' }), vista === 'recupero' ? 'Costos con el equipo completo' : 'Costos con el equipo amortizado'),
-        ...(n.punto_equilibrio && modo === 'acum' ? [h('span', { class: 'ley-eq' }, h('i', { style: 'background:var(--v);border-radius:50%' }), vista === 'recupero' ? 'Recuperaste lo invertido' : 'Punto de equilibrio')] : []));
-      conclusion.textContent = mensaje();
-    }
-    [['recupero', 'Recupero'], ['resultado', 'Resultado']].forEach(([v, t]) => vistas.append(h('button', { type: 'button', 'data-v': v, onclick: () => { vista = v; pintar(); } }, t)));
-    [['acum', 'Acumulado'], ['mes', 'Por mes']].forEach(([m, t]) => mover.append(h('button', { type: 'button', 'data-m': m, onclick: () => { modo = m; pintar(); } }, t)));
-    const hayRecupero = nBase.recupero && nBase.recupero.invertido > 0;
-    caja.append(h('div', { class: 'cab-grafico' }, titulo, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, hayRecupero ? vistas : null, mover)), lienzo, ley, lectura, conclusion);
-    pintar(); return caja;
-  }
-
-  function svgNegocio(n, modo, alMover) {
-    const movil = window.innerWidth < 600; const acum = modo === 'acum';
-    const serie = acum ? n.serie : n.serie.slice(movil ? -12 : -24);
-    const W = movil ? 380 : 760; const H = movil ? 270 : 300; const m = { i: 46, d: 12, s: 28, b: 32 };
-    if (!serie.length) return h('div', { class: 'vacio' }, 'Sin datos.');
-    const vals = acum ? serie.flatMap((s) => [s.acum_ingresos, s.acum_egresos]) : serie.flatMap((s) => [s.ingresos, s.egresos]);
-    const max = Math.max(1, ...vals); const paso = (() => { const c = max / 4; const p = 10 ** Math.floor(Math.log10(c)); return [1, 2, 2.5, 5, 10].map((f) => f * p).find((v) => v >= c); })(); const tope = paso * 4;
-    const compacto = (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}k` : String(Math.round(v)));
-    const pw = W - m.i - m.d; const ph = H - m.s - m.b; const y = (v) => m.s + ph * (1 - v / tope);
-    const cantidad = serie.length; const ancho = pw / cantidad;
-    const x = acum ? (k) => m.i + (cantidad === 1 ? pw / 2 : (k * pw) / (cantidad - 1)) : (k) => m.i + k * ancho + ancho / 2;
-    const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': acum ? 'Evolución acumulada de ingresos y egresos del cliente desde el primer mes' : 'Ingresos y egresos del cliente por mes', style: 'touch-action:pan-y' });
-    for (let k = 0; k <= 4; k += 1) { const v = paso * k; svg.append(h('line', { x1: m.i, x2: W - m.d, y1: y(v), y2: y(v), stroke: 'var(--linea)' }), h('text', { x: m.i - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11.5, fill: 'var(--gris)' }, compacto(v))); }
-    // Etiquetas de meses: con muchos meses se espacian, y se agrega el año.
-    const maxEtiquetas = movil ? 5 : 10; const cada = Math.max(1, Math.ceil(cantidad / maxEtiquetas)); const conAnio = acum && cantidad > 12;
-    const etiqueta = (s) => (conAnio ? `${mesCorto(s.mes)} ${s.mes.slice(2, 4)}` : mesCorto(s.mes));
-    serie.forEach((s, k) => { if (k % cada === 0 || (k === cantidad - 1 && (cantidad - 1) % cada >= cada / 2)) svg.append(h('text', { x: x(k), y: H - 10, 'text-anchor': acum && k === 0 && cantidad > 1 ? 'start' : 'middle', 'font-size': movil ? 12 : 11.5, fill: 'var(--gris)' }, etiqueta(s))); });
-
-    if (!acum) {
-      const bw = Math.min(16, ancho / 3);
-      serie.forEach((s, k) => [[s.ingresos, 'var(--serie-1)', 'Ingresos'], [s.egresos, 'var(--serie-3)', 'Egresos']].forEach(([v, c, nom], j) => {
-        svg.append(h('rect', { x: x(k) - bw - 1 + j * (bw + 2), y: y(v), width: bw, height: Math.max(0, ph * (v / tope)), rx: 3, fill: c }, h('title', null, `${nombreMes(s.mes)} · ${nom}: ${usd(v)}`)));
-      }));
-      return svg;
-    }
-
-    // Área entre las curvas, partida donde se cruzan.
-    const VERDE = 'rgba(47,179,122,.2)'; const NARANJA = 'rgba(224,138,46,.2)';
-    const poli = (pts, fill) => svg.append(h('polygon', { points: pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' '), fill }));
-    for (let k = 1; k < cantidad; k += 1) {
-      const a = serie[k - 1]; const b = serie[k]; const d0 = a.acum_ingresos - a.acum_egresos; const d1 = b.acum_ingresos - b.acum_egresos;
-      const col = (d) => (d >= 0 ? VERDE : NARANJA);
-      if ((d0 >= 0 && d1 >= 0) || (d0 <= 0 && d1 <= 0)) poli([[x(k - 1), y(a.acum_ingresos)], [x(k), y(b.acum_ingresos)], [x(k), y(b.acum_egresos)], [x(k - 1), y(a.acum_egresos)]], col(d0 === 0 ? d1 : d0));
-      else {
-        const t = d0 / (d0 - d1); const xc = x(k - 1) + t * (x(k) - x(k - 1)); const yc = y(a.acum_ingresos + t * (b.acum_ingresos - a.acum_ingresos));
-        poli([[x(k - 1), y(a.acum_ingresos)], [xc, yc], [x(k - 1), y(a.acum_egresos)]], col(d0)); poli([[xc, yc], [x(k), y(b.acum_ingresos)], [x(k), y(b.acum_egresos)]], col(d1));
-      }
-    }
-    const linea = (campo, color) => svg.append(h('path', { d: serie.map((s, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(s[campo]).toFixed(1)}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-    linea('acum_egresos', 'var(--serie-3)'); linea('acum_ingresos', 'var(--serie-1)');
-    // Valor final de cada curva, rotulado sobre la propia línea.
-    const ult = serie.at(-1); const arriba = ult.acum_ingresos >= ult.acum_egresos;
-    [['acum_ingresos', 'var(--serie-1)', 'Ingresos', arriba], ['acum_egresos', 'var(--serie-3)', 'Egresos', !arriba]].forEach(([c, col, nom, sobre]) => {
-      svg.append(h('circle', { cx: x(cantidad - 1), cy: y(ult[c]), r: 4, fill: col, stroke: 'var(--panel)', 'stroke-width': 2 }),
-        h('text', { x: x(cantidad - 1), y: y(ult[c]) + (sobre ? -10 : 18), 'text-anchor': 'end', 'font-size': 12, 'font-weight': 700, fill: col }, `${nom} ${compacto(ult[c])}`));
-    });
-    // Punto de equilibrio: donde la curva de ingresos pasa a la de egresos.
-    const eq = n.punto_equilibrio ? serie.findIndex((s) => s.mes === n.punto_equilibrio) : -1;
-    if (eq >= 0) {
-      const b = serie[eq]; const a = serie[eq - 1]; let px = x(eq); let py = y(b.acum_ingresos);
-      if (a && a.acum_ingresos < a.acum_egresos) { const d0 = a.acum_ingresos - a.acum_egresos; const d1 = b.acum_ingresos - b.acum_egresos; const t = d0 / (d0 - d1); px = x(eq - 1) + t * (x(eq) - x(eq - 1)); py = y(a.acum_ingresos + t * (b.acum_ingresos - a.acum_ingresos)); }
-      const ancla = px < 100 ? 'start' : px > W - 130 ? 'end' : 'middle';
-      svg.append(h('line', { x1: px, x2: px, y1: m.s - 6, y2: y(0), stroke: 'var(--v)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }),
-        h('circle', { cx: px, cy: py, r: 7, fill: 'var(--v)', stroke: 'var(--panel)', 'stroke-width': 3 }),
-        h('text', { x: px, y: 12, 'text-anchor': ancla, 'font-size': 12.5, 'font-weight': 700, fill: 'var(--ok)' }, `Equilibrio · ${mesCorto(b.mes)} ${b.mes.slice(0, 4)}`));
-    }
-    // Lectura al tocar o pasar el cursor: guía vertical y detalle del mes.
-    const guia = h('g', { style: 'pointer-events:none', visibility: 'hidden' }, h('line', { y1: m.s - 6, y2: y(0), stroke: 'var(--gris)', 'stroke-width': 1 }), h('circle', { r: 4.5, fill: 'var(--serie-1)', stroke: 'var(--panel)', 'stroke-width': 2 }), h('circle', { r: 4.5, fill: 'var(--serie-3)', stroke: 'var(--panel)', 'stroke-width': 2 }));
-    svg.append(guia);
-    const mover = (ev) => {
-      const r = svg.getBoundingClientRect(); const px = ((ev.clientX - r.left) * W) / r.width;
-      const k = cantidad === 1 ? 0 : Math.max(0, Math.min(cantidad - 1, Math.round(((px - m.i) / pw) * (cantidad - 1))));
-      const [l, c1, c2] = guia.children; l.setAttribute('x1', x(k)); l.setAttribute('x2', x(k)); c1.setAttribute('cx', x(k)); c1.setAttribute('cy', y(serie[k].acum_ingresos)); c2.setAttribute('cx', x(k)); c2.setAttribute('cy', y(serie[k].acum_egresos));
-      guia.setAttribute('visibility', 'visible'); alMover?.(serie[k]);
-    };
-    svg.addEventListener('pointermove', mover); svg.addEventListener('pointerdown', mover);
-    svg.addEventListener('pointerleave', () => { guia.setAttribute('visibility', 'hidden'); alMover?.(null); });
-    return svg;
+    return h('div', { class: 'tarjeta' }, h('h2', null, `Equipos en este cliente · ${plural(vig.length, 'instalado', 'instalados')}`), sinCosto > 0 && h('p', { class: 'apoyo' }, `${plural(sinCosto, 'equipo no tiene', 'equipos no tienen')} costo cargado: el resultado real es menor.`),
+      lista.length > LIM && buscar, h('table', { class: 'tarjetas' }, h('thead', null, h('tr', null, ['Equipo', 'Costo al entrar', 'Cuota', 'Cargado acá', 'Costo residual', 'Por página'].map((t, i) => h('th', { class: i ? 'num' : '' }, t)))), cuerpo), mas);
   }
 
   /** Plazo de pago del contrato: se muestra y, quien edita contratos, lo cambia. */
