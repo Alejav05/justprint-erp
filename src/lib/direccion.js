@@ -13,7 +13,7 @@ export const porVencer = (contratos, hasta) => contratos.filter((c) => c.fecha_i
   .filter((c) => c.vence <= hasta).sort((a, b) => a.vence.localeCompare(b.vence));
 
 /**
- * Lo que dejó el negocio: ingresos por mes de emisión (con y sin comprobante, como en Negocio de la ficha del cliente) menos costos.
+ * Lo que dejó el negocio: ingresos por mes del servicio, el período de la factura (con y sin comprobante, como en Negocio de la ficha del cliente) menos costos.
  * Los costos sin cliente (la flota) restan en el total pero no se le cargan a nadie.
  */
 export function resultado({ periodos, facturas, costos, nombre, tipo }) {
@@ -21,7 +21,7 @@ export function resultado({ periodos, facturas, costos, nombre, tipo }) {
   const de = (id) => { if (!clientes.has(id)) clientes.set(id, { cliente_id: id, cliente: nombre(id), ingresos: 0, costos: 0 }); return clientes.get(id); };
   for (const f of facturas) {
     if (f.estado === 'borrador') continue;
-    const m = meses.get(mesDe(f.fecha_emision) ?? f.periodo); if (!m) continue;
+    const m = meses.get(f.periodo); if (!m) continue;
     const usd = Number(f.neto_usd ?? 0); m.ingresos += usd; de(f.cliente_id).ingresos += usd;
   }
   for (const k of costos) {

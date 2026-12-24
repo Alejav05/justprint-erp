@@ -163,10 +163,10 @@ export default async function rutasCobranzas(app, { db }) {
     const fact = await db('facturas').where({ cliente_id: id }).whereNull('deleted_at').whereIn('estado', ['emitida', 'cobrada_parcial', 'cobrada']);
     const costos = await db('costos').where({ cliente_id: id }).whereNull('deleted_at');
     const m = new Map(); const celda = (k) => { if (!m.has(k)) m.set(k, { mes: k, ingresos: 0, egresos: 0, amort: 0, inversion: 0, devolucion: 0, sin_comprobante: 0, insumos: 0, mano: 0, otros: 0, equipo_legado: 0 }); return m.get(k); };
-    let sinFecha = 0;
     for (const f of fact) {
-      const usd = Number(f.neto_usd ?? 0); const emi = aDia(f.fecha_emision); if (!emi) sinFecha += 1;
-      const c = celda(emi ? mes(emi) : f.periodo); c.ingresos += usd; if (!f.entidad_facturante_id) c.sin_comprobante += usd; // sin comprobante también es ingreso del negocio
+      const usd = Number(f.neto_usd ?? 0);
+      const c = celda(f.periodo); // el mes del servicio, aunque se emita después
+       c.ingresos += usd; if (!f.entidad_facturante_id) c.sin_comprobante += usd; // sin comprobante también es ingreso del negocio
     }
     for (const k of costos) { const c = celda(mes(aDia(k.fecha))); const u = Number(k.importe_usd ?? 0); c.egresos += u;
       if (k.origen === 'amortizacion') c.amort += u;
@@ -228,7 +228,10 @@ export default async function rutasCobranzas(app, { db }) {
     const foto = { ingresos: tot.acum_ingresos, completa: gastos(suma('equipo_legado') + suma('inversion') - suma('devolucion')), amortizada: gastos(suma('equipo_legado') + suma('amort')),
       arranque_insumos: claves.length > 1 ? redondear(m.get(claves[0]).insumos) : 0 };
     // Ritmo: promedio de los últimos 3 meses sin contar el de arranque (kit de toners, instalación). Hacen falta al menos 2 meses.
-    const ventana = serie.slice(1).slice(-3); let ritmo = null;
+    // Se factura a mes vencido: el mes en curso y el anterior no cuentan mientras no tengan su factura.
+    const [anio, nMes] = hoy().split('-').map(Number); const previo = nMes === 1 ? `${anio - 1}-12` : `${anio}-${String(nMes - 1).padStart(2, '0')}`;
+    const cerrados = serie.slice(1); while (cerrados.length && cerrados.at(-1).mes >= previo && !cerrados.at(-1).ingresos) cerrados.pop();
+    const ventana = cerrados.slice(-3); let ritmo = null;
     if (ventana.length >= 2) {
       const prom = (f) => ventana.reduce((t, x) => t + f(x), 0) / ventana.length; const celdaDe = (x) => m.get(x.mes) ?? { insumos: 0, mano: 0, otros: 0, amort: 0 };
       const aporteOp = prom((x) => x.ingresos - celdaDe(x).insumos - celdaDe(x).mano - celdaDe(x).otros); const ing = prom((x) => x.ingresos); const aporteAm = aporteOp - prom((x) => celdaDe(x).amort);
@@ -237,7 +240,7 @@ export default async function rutasCobranzas(app, { db }) {
     }
     return { moneda: 'USD', neto: true, serie, punto_equilibrio, recupero, foto, ritmo, equipos: equiposNeg,
       totales: { ingresos: tot.acum_ingresos, egresos: tot.acum_egresos, resultado: tot.acum_resultado, margen: tot.acum_ingresos > 0 ? Math.round((tot.acum_resultado / tot.acum_ingresos) * 1000) / 10 : null },
-      sin_costos: sinEgresos, facturas_sin_fecha: sinFecha, ingresos_sin_comprobante: redondear(serie.reduce((t, x) => t + x.sin_comprobante, 0)),
+      sin_costos: sinEgresos, ingresos_sin_comprobante: redondear(serie.reduce((t, x) => t + x.sin_comprobante, 0)),
       por_cobrar: { usd: redondear(pend.reduce((s, i) => s + i.saldo_usd, 0)), facturas: pend.length, rojas: pend.filter((i) => i.color === 'rojo').length, amarillas: pend.filter((i) => i.color === 'amarillo').length, detalle: pend } };
   });
 }
