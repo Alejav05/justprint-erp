@@ -27,7 +27,8 @@ export async function abonosUsd(db, { clienteIds = null } = {}) {
   for (const c of contratos) {
     const cond = conds.find((x) => x.contrato_id === c.id);
     const usd = c.moneda === 'USD' ? Number(cond?.monto_usd_referencia ?? cond?.monto_mensual ?? 0) : (ultimas.get(c.id) ?? 0);
-    const fila = (salida.porCliente[c.cliente_id] ??= { abono: 0, noFacturable: 0 });
+    const fila = (salida.porCliente[c.cliente_id] ??= { abono: 0, noFacturable: 0, contratos: 0 });
+    fila.contratos += 1;
     if (cond && !cond.facturable) { fila.noFacturable += usd; salida.noFacturable += usd; } else { fila.abono += usd; salida.total += usd; }
   }
   return salida;

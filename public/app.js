@@ -14,6 +14,7 @@ import { crearDocumentos } from './documentos.js';
 import { crearRemitos } from './remitos.js';
 import { crearPortalAdmin } from './portal_admin.js';
 import { crearColumnas, crearGraficos } from './graficos.js';
+import { crearVistas } from './vistas.js';
 import { crearEvolucion } from './evolucion.js';
 import { crearFichaEquipo } from './equipo.js';
 import { crearFormularios } from './formulario.js';
@@ -60,8 +61,9 @@ function cajonLateral(titulo, cuerpo) {
 const toast = (t, ms = 2600) => { document.querySelector('.aviso-flotante')?.remove(); const el = h('div', { class: 'aviso-flotante', role: 'status' }, t); document.body.append(el); setTimeout(() => el.remove(), ms); };
 
 const vaciar = (el) => { while (el.firstChild) el.firstChild.remove(); return el; };
-const usd = (n) => `USD ${Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 })}`;
-const usd2 = (n) => `USD ${Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const enDolares = (n, dec) => { const x = Number(n || 0); const abs = Math.abs(x).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec }); return `${x < 0 && /[1-9]/.test(abs) ? '−' : ''}USD ${abs}`; };
+const usd = (n) => enDolares(n, 0);
+const usd2 = (n) => enDolares(n, 2);
 const monto = (n, moneda) => (moneda === 'ARS' ? '$ ' : 'USD ') + Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fecha = (iso) => { const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : '—'; };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -114,7 +116,7 @@ Object.assign(ICONOS, {
 });
 const icono = (n) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONOS[n] }));
 
-const VERSION_CLIENTE = '2026.12.23.6'; // debe coincidir con src/version.js (hay una prueba que lo controla)
+const VERSION_CLIENTE = '2026.12.24.2'; // debe coincidir con src/version.js (hay una prueba que lo controla)
 const PRONTO = {};
 
 /* ---------- ingreso ---------- */
@@ -263,6 +265,7 @@ const falla = (msg = 'No se pudo cargar esta pantalla.') => h('div', { class: 'v
 const encabezado = (titulo, sub, acciones) => h('div', { class: 'encabezado' }, h('div', null, h('h1', null, titulo), sub && h('p', null, sub)), acciones);
 
 const columna = crearColumnas({ h, vaciar });
+const vistas = crearVistas({ h });
 const graficos = crearGraficos({ h, columna, mesCorto, fecha });
 
 function grafico(serieCompleta, amplio = false) {
@@ -1426,8 +1429,8 @@ const crm = crearCrm({ h, agregar, vaciar, api, usd, fecha, chip, puede, cargand
 const docs = crearDocumentos({ h, vaciar, api, fecha, chip, puede, cargando, cajon: cajonLateral, aviso: toast });
 const portalAdm = crearPortalAdmin({ h, api, fecha, chip, cargando, cajon: cajonLateral, aviso: toast });
 const rem = crearRemitos({ h, vaciar, api, fecha, cuando, chip, puede, cargando, encabezado, usd, cajon: cajonLateral, aviso: toast });
-const eqn = crearEquiposNegocio({ graficos, h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso: toast, navegar: () => navegar() });
-const cst = crearCostos({ graficos, h, agregar, vaciar, api, usd, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
+const eqn = crearEquiposNegocio({ graficos, usd, usd2, kpiTarjeta, h, vaciar, api, fecha, chip, cargando, nombreMes, puede, aviso: toast, navegar: () => navegar() });
+const cst = crearCostos({ graficos, vistas, h, agregar, vaciar, api, usd, usd2, kpiTarjeta, fecha, chip, cargando, encabezado, nombreMes, puede, cajon: cajonLateral, aviso: toast });
 const pcl = crearPanelCliente({ h, vaciar, api, usd, fecha, chip, puede, cargando, kpiTarjeta, graficoFacturacion: grafico, graficos, cajon: cajonLateral, chipTicket });
 const cnt = crearContadores({ h, agregar, vaciar, api, chip, puede, cargando, encabezado, aviso: toast, fecha, cajon: cajonLateral });
 const cot = crearCotizador({ h, encabezado, aviso: toast, cajon: cajonLateral });
@@ -1438,12 +1441,12 @@ const fac = crearFactura({ h, vaciar, api, chip, puede, encabezado, fecha, monto
 const cdm = crearCierre({ h, vaciar, api, chip, puede, encabezado, fecha, monto, usd, nombreMes, mesActual, mesAnterior, msgError, kpiTarjeta, recordar, transicion, aviso: toast, navegar: () => navegar(), factura: fac });
 const feq = crearFichaEquipo({ ...formularios,  h, vaciar, api, fecha, chip, puede, encabezado, chipEquipo, chipTicket, dato, msgError, navegar: () => navegar(), cajon: cajonLateral, aviso: toast, kpiTarjeta, graficos, paginasPorMes: pcl.paginasPorMes, historia: evo.historia, cambio: evo.cambio, tarjetaCosto: eqn.tarjetaCosto, corregirLectura, etiquetaSoporte, imprimirEtiquetas });
 const ctr = crearContratos({ documentos: (o) => docs.panel(o), cajon: cajonLateral, aviso: toast, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, encabezado, estado, dato, proximoAjuste, panelAjuste, plazoContrato: (c) => cob.plazoContrato(c), navegar: () => navegar() });
-const cob = crearCobranzas({ h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto });
+const cob = crearCobranzas({ graficos, vistas, kpiTarjeta, h, agregar, vaciar, api, usd, usd2, monto, fecha, chip, puede, cargando, falla, encabezado, estado, nombreMes, mesCorto });
 
 const fcl = crearFichaCliente({ h, agregar, vaciar, api, fecha, chip, puede, cargando, falla, encabezado, estado, cajon: cajonLateral, aviso: toast, chipEstado, dato, transicion, navegar: () => navegar(), tarjetaContrato,
   tablaFacturas: tabFacturas, tablaTickets: ticketsCliente, mod: { crm, pcl, eqn, docs, rem, cst, cob, mon, evo, portalAdm } });
 
-const dir = crearDireccion({ h, api, usd, fecha, chip, encabezado, estado, nombreMes, mesCorto, graficos, grafico, bloqueSla, navegar: () => navegar() });
+const dir = crearDireccion({ vistas, kpiTarjeta, h, api, usd, fecha, chip, encabezado, estado, nombreMes, mesCorto, graficos, grafico, bloqueSla, navegar: () => navegar() });
 
 const buscador = crearBuscador({ h, vaciar, api, estado, puede, icono, chipEstado, chipTicket, fecha, monto, nombreMes });
 

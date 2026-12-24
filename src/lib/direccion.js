@@ -5,7 +5,7 @@ import { aDia } from './fechas.js';
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const mesDe = (iso) => aDia(iso)?.slice(0, 7) ?? null;
 const suma = (l, fn) => r2(l.reduce((s, x) => s + fn(x), 0));
-const enUsd = (l) => l.map((x) => ({ ...x, usd: r2(x.usd) })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd);
+const enUsd = (l) => l.map((x) => ({ ...x, usd: r2(x.usd) })).filter((x) => x.usd !== 0).sort((a, b) => b.usd - a.usd);
 
 /** Cuando un contrato termina (inicio + duración), los que ya terminaron o lo hacen antes de `hasta`, del más próximo al más lejano. */
 export const sumarMeses = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
@@ -13,15 +13,15 @@ export const porVencer = (contratos, hasta) => contratos.filter((c) => c.fecha_i
   .filter((c) => c.vence <= hasta).sort((a, b) => a.vence.localeCompare(b.vence));
 
 /**
- * Lo que dejó el negocio: ingresos por mes de emisión (con y sin comprobante, como en Negocio de la ficha del cliente) menos costos.
- * Los costos sin cliente (la flota) restan en el total pero no se le cargan a nadie.
+ * Lo que dejó el negocio: ingresos por mes del servicio, el período de la factura (con y sin comprobante, como en Negocio de la ficha del cliente) menos costos.
+ * Los costos sin cliente (la flota) restan en el total pero no se le cargan a nadie. Sirve igual para las dos vistas: cambia solo qué costos de equipos recibe.
  */
 export function resultado({ periodos, facturas, costos, nombre, tipo }) {
   const meses = new Map(periodos.map((p) => [p, { periodo: p, ingresos: 0, costos: 0 }])); const clientes = new Map(); const tipos = new Map(); let generales = 0;
   const de = (id) => { if (!clientes.has(id)) clientes.set(id, { cliente_id: id, cliente: nombre(id), ingresos: 0, costos: 0 }); return clientes.get(id); };
   for (const f of facturas) {
     if (f.estado === 'borrador') continue;
-    const m = meses.get(mesDe(f.fecha_emision) ?? f.periodo); if (!m) continue;
+    const m = meses.get(f.periodo); if (!m) continue;
     const usd = Number(f.neto_usd ?? 0); m.ingresos += usd; de(f.cliente_id).ingresos += usd;
   }
   for (const k of costos) {

@@ -16,7 +16,7 @@ export default async function rutasFlota(app, { db }) {
     const filas = await db('costos as k').leftJoin('equipos as e', 'e.id', 'k.equipo_id').leftJoin('modelos_equipo as m', 'm.id', 'e.modelo_id')
       .whereNull('k.deleted_at').whereNull('k.cliente_id').where('k.origen', 'amortizacion').whereBetween('k.fecha', [desde, hasta]).orderBy('k.tipo').orderBy('k.id')
       .select('k.id', 'k.tipo', 'k.concepto', 'k.fecha', 'k.importe_usd', 'k.equipo_id', 'e.numero_serie', 'e.estado', 'm.marca', 'm.modelo');
-    const amort = filas.filter((f) => f.tipo === 'amortizacion'); const perd = filas.filter((f) => f.tipo === 'perdida');
+    const amort = filas.filter((f) => f.tipo === 'amortizacion'); const perd = filas.filter((f) => ['perdida', 'venta'].includes(f.tipo));
     const sinCliente = await db('equipos').whereNull('deleted_at').whereIn('estado', ['deposito', 'reparacion']).select('estado').count({ n: 'id' }).groupBy('estado');
     const conteo = (e) => Number(sinCliente.find((x) => x.estado === e)?.n ?? 0);
     const t = (l) => r2(l.reduce((s, f) => s + Number(f.importe_usd), 0));

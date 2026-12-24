@@ -32,7 +32,10 @@ test('el costo del equipo se carga, se amortiza mes a mes en el negocio del clie
   assert.equal(neg.serie.find((x) => x.mes === mes(3)).inversion, 720); assert.equal(neg.serie.at(-1).acum_recupero, -720 - 0 + 0 + (neg.totales.ingresos - (neg.totales.egresos - 80)) , 'recupero = ingresos - costos operativos - equipo');
   // retirado a los 2 meses, vuelve a stock su valor en libros
   await ctx.db('asignaciones_equipo').where({ equipo_id: equipo }).update({ hasta: `${mes(2)}-28` });
-  const neg2 = (await llamar('GET', `/api/clientes/${cliente}/negocio`)).json(); assert.equal(neg2.serie.find((x) => x.mes === mes(2)).devolucion, 680); // 720 - 2 cuotas de 20
+  const neg2 = (await llamar('GET', `/api/clientes/${cliente}/negocio`)).json(); 
+  // Entró con 720 y vuelve lo que no usó: 720 - la cuota del primer mes - la del segundo por los 28 días que lo tuvo.
+  const [a2, m2] = mes(2).split('-').map(Number); const uso = Math.round((20 * 28 / new Date(Date.UTC(a2, m2, 0)).getUTCDate()) * 100) / 100;
+  assert.equal(neg2.serie.find((x) => x.mes === mes(2)).devolucion, Math.round((700 - uso) * 100) / 100);
   await ctx.db('asignaciones_equipo').where({ equipo_id: equipo }).update({ hasta: null });
   assert.equal((await llamar('PATCH', `/api/costos/${ks[0].id}`, { fecha: hoy(), concepto: 'x', tipo: 'otro', importe: 1, moneda: 'USD' })).statusCode, 409, 'la amortización no se edita a mano');
 });

@@ -17,7 +17,7 @@ export function mosaico(items, W, H) {
 }
 
 export function crearDireccion(U) {
-  const { h, api, usd, fecha, chip, encabezado, estado, nombreMes, mesCorto, graficos, grafico, bloqueSla, navegar } = U;
+  const { h, api, usd, fecha, chip, encabezado, estado, nombreMes, mesCorto, graficos, grafico, bloqueSla, navegar, vistas, kpiTarjeta } = U;
   const num = (n) => Number(n ?? 0).toLocaleString('es-AR'); const plural = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
   const S1 = 'var(--serie-1)'; const S2 = 'var(--serie-2)'; const S3 = 'var(--serie-3)'; const DEUDA = { rojo: 'var(--r)', amarillo: 'var(--a)', verde: 'var(--v)' };
   const TEMAS = { facturacion: ['Facturado', 'facturacion', 'facturacion'], cobranzas: ['Por cobrar', 'cobranzas', 'cobranzas'], resultado: ['Resultado', 'costos', 'costos'], servicio: ['Servicio', 'tickets', 'tickets'],
@@ -73,10 +73,11 @@ export function crearDireccion(U) {
   /* ---------- lo que dice cada indicador ---------- */
   const ultimo = (t) => { const i = t.serie.findLastIndex((s) => s.facturado > 0); return i < 0 ? [t.serie.at(-1), null] : [t.serie[i], t.serie[i - 1] ?? null]; };
   const dolar = (t) => t.cotizacion && ` · dólar BNA ${t.cotizacion.valor.toLocaleString('es-AR', { minimumFractionDigits: 2 })} (${fecha(t.cotizacion.fecha)})`;
+  const enVista = (t) => (vistas.vista() === 'negocio' ? t.resultado.negocio : t.resultado); // el Resultado sigue la vista de costos elegida
   const cifra = {
     facturacion: (t) => { const [m, a] = ultimo(t); return [usd(m.facturado), `en ${nombreMes(m.periodo)}${a?.facturado ? ` · ${mesCorto(a.periodo)}: ${usd(a.facturado)}` : ''}`]; },
     cobranzas: (t) => [usd(t.por_cobrar.usd), plural(t.por_cobrar.facturas, 'factura emitida', 'facturas emitidas')],
-    resultado: (t) => [usd(t.resultado.usd), `en 12 meses${t.resultado.margen == null ? '' : ` · ${t.resultado.margen}% de lo facturado`}`],
+    resultado: (t) => { const r = enVista(t); return [usd(r.usd), `${vistas.vista() === 'negocio' ? 'Negocio' : 'Contable'}, en 12 meses${r.margen == null ? '' : ` · ${String(r.margen).replace('-', '−')}% de lo facturado`}`]; },
     servicio: (t) => (t.sla.actual.pct_sla == null ? [num(t.tickets.abiertos), t.tickets.abiertos === 1 ? 'ticket abierto' : 'tickets abiertos'] : [`${t.sla.actual.pct_sla}%`, 'resuelto en plazo este mes']),
     equipos: (t) => [num(t.equipos.instalado), 'instalados'],
     monitoreo: (t) => (t.impresion.parte == null ? ['—', 'falta medir impresoras de otros'] : [`${t.impresion.parte}%`, `de las páginas pasa por JustPrint, en ${plural(t.impresion.medidos, 'cliente medido', 'clientes medidos')}`]),
@@ -108,7 +109,7 @@ export function crearDireccion(U) {
     const filas = [
       indicador(t, 'facturacion', 's8', h('p', { class: 'apoyo' }, `Cobrado de eso: ${usd(mes.cobrado)}`), grafico(t.serie), leyendaFact(t)),
       h('div', { class: 'pila s4' }, cierre(t), indicador(t, 'cobranzas', '', deudas(t.cobranza))),
-      h('div', { class: 'terna' }, indicador(t, 'resultado', '', t.resultado && chispa(t.resultado.serie.map((s) => ({ periodo: s.periodo, paginas: Math.max(0, Math.round(s.ingresos - s.costos)) })), 'Resultado en USD')),
+      h('div', { class: 'terna' }, indicador(t, 'resultado', '', t.resultado && chispa(enVista(t).serie.map((s) => ({ periodo: s.periodo, paginas: Math.round(s.ingresos - s.costos) })), 'Resultado en USD')),
         indicador(t, 'servicio', '', plazos(t)),
         indicador(t, 'ventas', '', t.ventas && h('div', { class: 'chips' }, t.ventas.etapas.filter((e) => e.n).map((e) => chip(`${e.etapa} ${e.n}`, 'info'))))),
       h('section', { class: 'tarjeta indicador s8', 'data-zoom': 'clientes' }, h('h2', null, h('a', { href: '#/inicio/clientes' }, 'Clientes por abono')), h('div', { class: 'cifra' }, cifra.clientes(t)[0]), h('p', { class: 'apoyo' }, cifra.clientes(t)[1]), mapa(t)),
@@ -127,10 +128,15 @@ export function crearDireccion(U) {
     cobranzas: (t) => [deudas(t.cobranza),
       tarjeta('Quién debe', plegar(t.cobranza.clientes.map((c) => ({ nombre: c.cliente, valor: c.usd, texto: usd(c.usd), color: DEUDA[c.color], href: `${cliente(c)}/facturas`, nota: `${plural(c.facturas, 'factura', 'facturas')}${c.dias > 0 ? ` · ${plural(c.dias, 'día', 'días')} de atraso` : ' · en plazo'}` })), 'Nadie debe nada.')),
       tarjeta('Lo que entró cada mes, USD', graficos.barras(t.cobranza.cobrado, [{ clave: 'cobrado', nombre: 'Cobrado (USD)', color: S2 }], { etiqueta: 'Cobrado por mes' }))],
-    resultado: (t) => { const r = t.resultado; return [[graficos.barras(r.serie, [{ clave: 'ingresos', nombre: 'Ingresos', color: S1 }, { clave: 'costos', nombre: 'Costos', color: S3 }], { etiqueta: 'Ingresos y costos por mes', amplio: true }), graficos.leyenda([[S1, `Ingresos ${usd(r.ingresos)}`], [S3, `Costos ${usd(r.costos)}`]]),
-      r.equipos_sin_costo > 0 && h('p', { class: 'apoyo' }, `${plural(r.equipos_sin_costo, 'equipo no tiene', 'equipos no tienen')} costo cargado: el resultado real es menor. `, h('a', { href: '#/flota' }, 'Revisar'))],
-    tarjeta('Lo que deja cada cliente', plegar(r.clientes.map((c) => ({ nombre: c.cliente, valor: c.usd, texto: usd(c.usd), color: S2, href: `${cliente(c)}/negocio`, nota: `Ingresos ${usd(c.ingresos)} · costos ${usd(c.costos)}` })))),
-    tarjeta('En qué se gasta', renglones(r.tipos.map((x) => ({ nombre: x.tipo, valor: x.usd, texto: usd(x.usd), color: S3 })), 'Sin costos en 12 meses.'), r.generales > 0 && h('p', { class: 'apoyo' }, `${usd(r.generales)} son costos generales y de flota: no se cargan a ningún cliente.`))]; },
+    resultado: (t) => { const r = enVista(t); const negocio = vistas.vista() === 'negocio'; const c = t.resultado; const meses = r.serie.map((s) => ({ periodo: s.periodo, resultado: Math.round(s.ingresos - s.costos) })); const abajo = meses.filter((m) => m.resultado < 0);
+      const clientes = [...r.clientes.map((x) => ({ nombre: x.cliente, valor: x.usd, texto: usd(x.usd), color: S2, href: `${cliente(x)}/negocio`, nota: `Ingresos ${usd(x.ingresos)} · costos ${usd(x.costos)}` })), ...(Math.round(r.generales) ? [{ nombre: 'Flota y generales (sin cliente)', valor: -r.generales, texto: usd(-r.generales), color: S2 }] : [])].sort((a, b) => b.valor - a.valor);
+      return [[h('div', { class: 'rejilla kpis', style: 'margin:16px 0' }, kpiTarjeta('Ingresos', usd(r.ingresos), 'igual en las dos vistas'), kpiTarjeta('Costos', usd(r.costos), negocio ? 'con equipos enteros' : 'con cuotas'), kpiTarjeta('Costo residual hoy', usd(c.residual), plural(c.equipos_residual, 'equipo', 'equipos')), kpiTarjeta(negocio ? 'En la vista Contable' : 'En la vista Negocio', usd((negocio ? c : c.negocio).usd), 'resultado de los mismos meses')),
+        h('h2', null, 'Resultado por mes, en USD'), graficos.barras(meses, [{ clave: 'resultado', nombre: 'Resultado', color: S2, negativo: 'var(--r)' }], { etiqueta: 'Resultado por mes', amplio: true }),
+        h('p', { class: 'apoyo' }, abajo.length ? `Bajo cero en ${abajo.map((m) => nombreMes(m.periodo)).join(', ').replace(/, ([^,]*)$/, ' y $1')}: los costos superaron a los ingresos${negocio ? '. En esta vista suele pasar cuando se compra un equipo.' : '.'}` : 'Ningún mes quedó bajo cero.'),
+        c.equipos_sin_costo > 0 && h('p', { class: 'apoyo' }, `${plural(c.equipos_sin_costo, 'equipo no tiene', 'equipos no tienen')} costo cargado: el resultado real es menor. `, h('a', { href: '#/flota' }, 'Revisar'))],
+      tarjeta('Lo que deja cada cliente', plegar(clientes), h('p', { class: 'apoyo' }, 'Los costos de flota y generales restan en el total, pero no se le cargan a ningún cliente.')),
+      h('div', null, tarjeta('Ingresos y costos por mes', graficos.barras(r.serie.map((s) => ({ periodo: s.periodo, ingresos: Math.round(s.ingresos), costos: Math.round(s.costos) })), [{ clave: 'ingresos', nombre: 'Ingresos', color: S1 }, { clave: 'costos', nombre: 'Costos', color: S3 }], { etiqueta: 'Ingresos y costos por mes' }), graficos.leyenda([[S1, `Ingresos ${usd(r.ingresos)}`], [S3, `Costos ${usd(r.costos)}`]])),
+      tarjeta('En qué se gasta', renglones(r.tipos.map((x) => ({ nombre: x.tipo, valor: x.usd, texto: usd(x.usd), color: S3 })), 'Sin costos en 12 meses.')))]; },
     servicio: (t) => { const s = t.servicio; const medidos = s.serie.filter((m) => m.pct_sla != null); return [[plazos(t), graficos.barras(s.serie, [{ clave: 'abiertos', nombre: 'Abiertos', color: S1 }, { clave: 'resueltos', nombre: 'Resueltos', color: S2 }], { etiqueta: 'Tickets por mes', entero: true, amplio: true }), graficos.leyenda([[S1, 'Abiertos'], [S2, 'Resueltos']])],
       tarjeta('Abiertos por cliente', plegar(s.clientes.map((c) => ({ nombre: c.cliente, valor: c.n, color: c.vencidos ? 'var(--r)' : S1, href: `${cliente(c)}/servicio`, nota: c.vencidos ? `${c.vencidos} fuera de plazo` : null })), 'Sin tickets abiertos.')),
       tarjeta('Abiertos por técnico', renglones(s.tecnicos.map((c) => ({ nombre: c.tecnico, valor: c.n, nota: c.vencidos ? `${c.vencidos} fuera de plazo` : null, color: c.vencidos ? 'var(--r)' : S1 })), `Sin tickets abiertos. ${t.tickets.cerrados_30_dias} cerrados en 30 días.`),
@@ -151,9 +157,13 @@ export function crearDireccion(U) {
 
   async function tema(destino, k) {
     const t = await traer(false); if (!hay(t, k)) { location.replace('#/inicio'); return; }
+    const caja = h('div'); destino.append(caja); pintarTema(caja, k, t);
+  }
+  function pintarTema(caja, k, t) {
     const [titulo, ruta] = TEMAS[k]; const abre = pantallas().find((p) => p.ruta === ruta); const [principal, ...resto] = detalle[k](t); const [valor, nota] = cifra[k](t);
-    destino.append(h('div', { class: 'volver' }, h('a', { href: '#/inicio' }, '‹ Tablero'), abre && h('a', { class: 'btn', href: `#/${ruta}` }, `Abrir ${abre.texto}`)),
-      h('section', { class: 'tarjeta ampliado', 'data-zoom': k }, h('h1', null, titulo), h('div', { class: 'cifra' }, valor), h('p', { class: 'apoyo' }, nota), principal), h('div', { class: 'rejilla dos-iguales sueltas detalle' }, resto.filter(Boolean)));
+    caja.append(h('div', { class: 'volver' }, h('a', { href: '#/inicio' }, '‹ Tablero'), abre && h('a', { class: 'btn', href: `#/${ruta}` }, `Abrir ${abre.texto}`)),
+      h('section', { class: 'tarjeta ampliado', 'data-zoom': k }, h('h1', null, titulo), k === 'resultado' && vistas.selector({ negocio: 'Ingresos menos lo que pusiste, con las compras de equipos enteras.', contable: 'Ingresos menos lo que se consumió, con los equipos en cuotas.' }, (v) => { caja.replaceChildren(); pintarTema(caja, k, t); caja.querySelector(`.vista [data-v=${v}]`)?.focus({ preventScroll: true }); }),
+        h('div', { class: 'cifra' }, valor), h('p', { class: 'apoyo' }, nota), principal), h('div', { class: 'rejilla dos-iguales sueltas detalle' }, resto.filter(Boolean)));
   }
 
   return { vistaDireccion: (destino, k) => (Object.hasOwn(TEMAS, k ?? '') ? tema(destino, k) : tablero(destino)) };

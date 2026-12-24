@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { auditar } from '../lib/audit.js';
 import { clientesVisibles, puede } from '../lib/contexto.js';
-import { acumuladoHasta, costoUsdDe, inicioDe, mesDe as mesAmort, vidaUtilDe } from '../lib/amortizacion.js';
+import { planesDe, residualDe } from '../lib/amortizacion.js';
 import { aDia, hoy } from '../lib/fechas.js';
 import { gracia, plazoDe, plazoDefecto, semaforo, sumarDias } from '../lib/cobranzas.js';
 import { redondear } from '../lib/liquidacion.js';
@@ -161,21 +161,19 @@ export default async function rutasCobranzas(app, { db }) {
     const cl = await db('clientes').where({ id }).whereNull('deleted_at').first(); if (!cl) return error(reply, 404, 'no_encontrado');
     const mes = (iso) => String(iso).slice(0, 7);
     const fact = await db('facturas').where({ cliente_id: id }).whereNull('deleted_at').whereIn('estado', ['emitida', 'cobrada_parcial', 'cobrada']);
-    const costos = await db('costos').where({ cliente_id: id }).whereNull('deleted_at');
-    const m = new Map(); const celda = (k) => { if (!m.has(k)) m.set(k, { mes: k, ingresos: 0, egresos: 0, amort: 0, inversion: 0, devolucion: 0, sin_comprobante: 0, insumos: 0, mano: 0, otros: 0, equipo_legado: 0 }); return m.get(k); };
-    let sinFecha = 0;
+    const costos = await db('costos').where({ cliente_id: id }).whereNull('deleted_at').whereNot('origen', 'amortizacion'); // las cuotas salen del mismo cálculo que el Negocio, así las dos vistas cierran
+    const m = new Map(); const celda = (k) => { if (!m.has(k)) m.set(k, { mes: k, ingresos: 0, egresos: 0, amort: 0, inversion: 0, devolucion: 0, ajuste: 0, sin_comprobante: 0, insumos: 0, mano: 0, otros: 0, equipo_legado: 0 }); return m.get(k); };
     for (const f of fact) {
-      const usd = Number(f.neto_usd ?? 0); const emi = aDia(f.fecha_emision); if (!emi) sinFecha += 1;
-      const c = celda(emi ? mes(emi) : f.periodo); c.ingresos += usd; if (!f.entidad_facturante_id) c.sin_comprobante += usd; // sin comprobante también es ingreso del negocio
+      const usd = Number(f.neto_usd ?? 0);
+      const c = celda(f.periodo); // el mes del servicio, aunque se emita después
+       c.ingresos += usd; if (!f.entidad_facturante_id) c.sin_comprobante += usd; // sin comprobante también es ingreso del negocio
     }
     for (const k of costos) { const c = celda(mes(aDia(k.fecha))); const u = Number(k.importe_usd ?? 0); c.egresos += u;
-      if (k.origen === 'amortizacion') c.amort += u;
-      else if (k.tipo === 'insumo') c.insumos += u; else if (k.tipo === 'mano_de_obra') c.mano += u; else if (['amortizacion', 'equipo'].includes(k.tipo)) c.equipo_legado += u; else c.otros += u; }
-    // Recupero de inversión: cuando un equipo llega al cliente cuenta lo que le falta amortizar (entero si es nuevo) y, si se retira, ese valor en libros vuelve a stock.
+      if (k.tipo === 'insumo') c.insumos += u; else if (k.tipo === 'mano_de_obra') c.mano += u; else if (['amortizacion', 'equipo'].includes(k.tipo)) c.equipo_legado += u; else c.otros += u; }
     const equiposNeg = [];
     // Costo operativo (insumos, mano de obra, otros) del equipo en este cliente y por página impresa, para comparar equipos entre sí.
     const costoOperativo = async (eid, asigs) => {
-      const op = costos.filter((k) => k.equipo_id === eid && k.origen !== 'amortizacion' && !['amortizacion', 'equipo'].includes(k.tipo)).reduce((t, k) => t + Number(k.importe_usd ?? 0), 0);
+      const op = costos.filter((k) => k.equipo_id === eid && !['amortizacion', 'equipo'].includes(k.tipo)).reduce((t, k) => t + Number(k.importe_usd ?? 0), 0);
       const ls = await db('lecturas_contador').where({ equipo_id: eid }).orderBy('fecha').orderBy('id'); let paginas = 0;
       for (const a of asigs.filter((x) => x.equipo_id === eid)) {
         const ini = ls.filter((l) => aDia(l.fecha) >= aDia(a.desde) && (!a.hasta || aDia(l.fecha) <= aDia(a.hasta))); const ult = ini.at(-1); if (!ult) continue;
@@ -186,58 +184,64 @@ export default async function rutasCobranzas(app, { db }) {
     };
     const asigsCli = await db('asignaciones_equipo as a').join('contratos as c', 'c.id', 'a.contrato_id').join('equipos as e', 'e.id', 'a.equipo_id').join('modelos_equipo as mo', 'mo.id', 'e.modelo_id')
       .where('c.cliente_id', id).whereNull('c.deleted_at').whereNull('e.deleted_at').select('a.id', 'a.equipo_id', 'a.contrato_id', 'a.reemplaza_equipo_id', 'a.desde', 'a.hasta', 'e.numero_serie', 'e.estado', 'mo.marca', 'mo.modelo');
+    // Contable: la cuota de cada mes. Negocio: el equipo entra con su costo residual (entero si es nuevo) y, si se va, ese residual vuelve.
+    const planes = new Map((await planesDe(db, { ids: [...new Set((await db('asignaciones_equipo as a').join('contratos as c', 'c.id', 'a.contrato_id').where('c.cliente_id', id).select('a.equipo_id')).map((a) => a.equipo_id))] })).map((p) => [p.e.id, p]));
+    const movs = new Map();
+    for (const [eid, p] of planes) {
+      for (const f of p.filas) if (f.cliente_id === id) { const c = celda(f.mes); c.amort += f.importe; c.egresos += f.importe; }
+      for (const x of p.negocio) if (x.cliente_id === id) { if (!movs.has(x.mes)) movs.set(x.mes, []); movs.get(x.mes).push({ ...x, equipo_id: eid }); }
+    }
+    for (const [mes_, l] of movs) {
+      // Un reemplazo por falla no es una inversión del cliente: el que sale y el que entra se compensan (la diferencia la absorbe la flota).
+      const cambios = new Set(asigsCli.filter((a) => a.reemplaza_equipo_id && mes(aDia(a.desde)) === mes_).flatMap((a) => [a.equipo_id, a.reemplaza_equipo_id])); const hayCambio = l.some((x) => cambios.has(x.equipo_id) && x.motivo === 'sale');
+      for (const x of l) { const c = celda(mes_); if (hayCambio && cambios.has(x.equipo_id)) c.ajuste += x.importe; else if (['entra', 'accesorio'].includes(x.motivo)) c.inversion += x.importe; else if (x.motivo === 'sale') c.devolucion -= x.importe; else c.ajuste += x.importe; }
+    }
     for (const eid of [...new Set(asigsCli.map((a) => a.equipo_id))]) {
-      const eq = await db('equipos').where({ id: eid }).first(); const costo = await costoUsdDe(db, eq);
-      const base0 = asigsCli.find((a) => a.equipo_id === eid);
-      if (!costo) { equiposNeg.push({ equipo_id: eid, equipo: `${base0.marca} ${base0.modelo}`, numero_serie: base0.numero_serie, vigente: asigsCli.some((x) => x.equipo_id === eid && !x.hasta), costo_usd: null, ...(await costoOperativo(eid, asigsCli)) }); continue; }
-      const todas = await db('asignaciones_equipo').where({ equipo_id: eid }).select('desde', 'hasta');
-      const vida = vidaUtilDe(eq); const base = asigsCli.find((a) => a.equipo_id === eid); const m0 = mesAmort(inicioDe(eq, todas));
-      const idx = (p) => { const [a, b] = p.split('-').map(Number); const [a0, b0] = m0.split('-').map(Number); return (a - a0) * 12 + (b - b0); };
-      for (const a of asigsCli.filter((x) => x.equipo_id === eid)) {
-        // Un reemplazo por falla no es una inversión del cliente: ni suma el equipo nuevo ni devuelve el que se fue (lo absorbe la flota).
-        const esReemplazo = !!a.reemplaza_equipo_id; const fueReemplazado = asigsCli.some((o) => o.reemplaza_equipo_id === a.equipo_id && o.contrato_id === a.contrato_id && aDia(o.desde) === aDia(a.hasta));
-        const entra = mes(aDia(a.desde)); if (!esReemplazo) celda(entra).inversion += costo - acumuladoHasta(costo, vida, idx(entra) - 1);
-        if (a.hasta && !fueReemplazado) { const sale = mes(aDia(a.hasta)); celda(sale).devolucion += costo - acumuladoHasta(costo, vida, idx(sale)); }
-      }
-      const ultSalida = asigsCli.filter((x) => x.equipo_id === eid && x.hasta).sort((x, y) => (aDia(x.hasta) < aDia(y.hasta) ? 1 : -1))[0];
-      const vigente = asigsCli.some((x) => x.equipo_id === eid && !x.hasta);
-      const cargado = (await db('costos').where({ equipo_id: eid, origen: 'amortizacion', tipo: 'amortizacion', cliente_id: id }).whereNull('deleted_at').sum({ t: 'importe_usd' }).first()).t ?? 0;
-      const total = (await db('costos').where({ equipo_id: eid, origen: 'amortizacion', tipo: 'amortizacion' }).whereNull('deleted_at').sum({ t: 'importe_usd' }).first()).t ?? 0;
-      equiposNeg.push({ equipo_id: eid, equipo: `${base.marca} ${base.modelo}`, numero_serie: base.numero_serie, vigente, costo_usd: redondear(costo), vida_util_meses: vida, amortizado_total: redondear(total), amortizado_en_este_cliente: redondear(cargado), valor_en_libros: base.estado === 'baja' ? 0 : redondear(costo - total), retirado: ultSalida && !vigente ? { fecha: aDia(ultSalida.hasta), valor_en_libros: redondear(costo - acumuladoHasta(costo, vida, idx(mes(aDia(ultSalida.hasta))))) } : null, ...(await costoOperativo(eid, asigsCli)) });
+      const suyas = asigsCli.filter((a) => a.equipo_id === eid); const base = suyas[0]; const vigente = suyas.some((x) => !x.hasta); const plan = planes.get(eid);
+      const comun = { equipo_id: eid, equipo: `${base.marca} ${base.modelo}`, numero_serie: base.numero_serie, vigente, ...(await costoOperativo(eid, asigsCli)) };
+      if (!plan) { equiposNeg.push({ ...comun, costo_usd: null }); continue; }
+      const total = plan.filas.reduce((t, f) => t + f.importe, 0); const mios = plan.filas.filter((f) => f.cliente_id === id); const cargado = mios.reduce((t, f) => t + f.importe, 0);
+      const compradoAl = (p) => plan.compras.reduce((t, c) => t + (c.mes <= p && c.motivo !== 'venta' ? c.importe : 0), 0); const residualAl = (p) => redondear(compradoAl(p) - plan.filas.reduce((t, f) => t + (f.mes <= p ? f.importe : 0), 0));
+      const primera = suyas.map((a) => aDia(a.desde)).sort()[0]; const ultSalida = suyas.map((x) => aDia(x.hasta)).filter(Boolean).sort().at(-1); const previo = plan.filas.reduce((t, f) => t + (f.mes < mes(primera) ? f.importe : 0), 0);
+      equiposNeg.push({ ...comun, costo_usd: plan.costo, vida_util_meses: plan.vida, costo_al_entrar: redondear(compradoAl(mes(primera)) - previo), cuota: vigente ? redondear(mios.filter((f) => f.mes === hoy().slice(0, 7)).reduce((t, f) => t + f.importe, 0)) : 0,
+        amortizado_total: redondear(total), amortizado_en_este_cliente: redondear(cargado), valor_en_libros: residualDe(plan), residual: residualDe(plan, id), retirado: ultSalida && !vigente ? { fecha: ultSalida, valor_en_libros: residualAl(mes(ultSalida)) } : null });
     }
     const claves = [...m.keys()].sort(); const serie = []; let punto_equilibrio = null; let punto_recupero = null; let invertidoTotal = 0;
     if (claves.length) {
       let [y, mm] = claves[0].split('-').map(Number); const fin = hoy().slice(0, 7); let ai = 0; let ae = 0; let eq = null; let ar = 0; let invertido = 0; let rec = null;
       for (;;) {
-        const k = `${y}-${String(mm).padStart(2, '0')}`; const c = m.get(k) ?? { mes: k, ingresos: 0, egresos: 0, amort: 0, inversion: 0, devolucion: 0, sin_comprobante: 0 };
+        const k = `${y}-${String(mm).padStart(2, '0')}`; const c = m.get(k) ?? { mes: k, ingresos: 0, egresos: 0, amort: 0, inversion: 0, devolucion: 0, ajuste: 0, sin_comprobante: 0 };
         ai += c.ingresos; ae += c.egresos; if (eq === null && ae > 0 && ai > ae) eq = k;
-        const op = c.egresos - c.amort; ar += c.ingresos - op - c.inversion + c.devolucion; invertido += c.inversion; if (rec === null && invertido > 0 && ar >= 0) rec = k;
+        const costoNegocio = c.egresos - c.amort + c.inversion - c.devolucion + c.ajuste; ar += c.ingresos - costoNegocio; invertido += c.inversion; if (rec === null && invertido > 0 && ar >= 0) rec = k;
         serie.push({ mes: k, ingresos: redondear(c.ingresos), egresos: redondear(c.egresos), resultado: redondear(c.ingresos - c.egresos), acum_ingresos: redondear(ai), acum_egresos: redondear(ae), acum_resultado: redondear(ai - ae), sin_comprobante: redondear(c.sin_comprobante),
-          amortizacion: redondear(c.amort), inversion: redondear(c.inversion), devolucion: redondear(c.devolucion), recupero: redondear(c.ingresos - op - c.inversion + c.devolucion), acum_recupero: redondear(ar) });
+          amortizacion: redondear(c.amort), inversion: redondear(c.inversion), devolucion: redondear(c.devolucion), recupero: redondear(c.ingresos - costoNegocio), acum_recupero: redondear(ar), residual: redondear(ai - ae - ar) });
         if (k >= fin && k >= claves.at(-1)) break; mm += 1; if (mm > 12) { mm = 1; y += 1; }
       }
       punto_equilibrio = eq; punto_recupero = rec; invertidoTotal = invertido;
     }
     const pend = await abiertas(req.ctx, { cliente_id: id });
     const tot = serie.at(-1) ?? { acum_ingresos: 0, acum_egresos: 0, acum_resultado: 0 };
-    const sinEgresos = costos.length === 0;
+    const sinEgresos = costos.length === 0 && !movs.size;
     const ult = serie.at(-1); const recupero = { invertido: redondear(invertidoTotal), acumulado: ult ? ult.acum_recupero : 0, porcentaje: invertidoTotal > 0 && ult ? Math.max(0, Math.min(100, Math.round(((invertidoTotal + ult.acum_recupero) / invertidoTotal) * 100))) : null, mes_recupero: punto_recupero };
-    // La foto del negocio: lo que entra y lo que sale, con el equipo entero (plata puesta) y con el equipo repartido en su vida útil.
+    // La foto del negocio: lo que entra y lo que sale, en las dos vistas: `completa` es Negocio (el equipo entero) y `amortizada` es Contable (su cuota). La diferencia es el costo residual.
     const suma = (c) => [...m.values()].reduce((t, x) => t + x[c], 0);
     const gastos = (equipo) => { const ins = suma('insumos'); const mano = suma('mano'); const otros = suma('otros'); const total = equipo + ins + mano + otros; return { equipo: redondear(equipo), insumos: redondear(ins), mano_de_obra: redondear(mano), otros: redondear(otros), total: redondear(total), rentabilidad: redondear(tot.acum_ingresos - total) }; };
-    const foto = { ingresos: tot.acum_ingresos, completa: gastos(suma('equipo_legado') + suma('inversion') - suma('devolucion')), amortizada: gastos(suma('equipo_legado') + suma('amort')),
+    const foto = { ingresos: tot.acum_ingresos, completa: gastos(suma('equipo_legado') + suma('inversion') - suma('devolucion') + suma('ajuste')), amortizada: gastos(suma('equipo_legado') + suma('amort')),
       arranque_insumos: claves.length > 1 ? redondear(m.get(claves[0]).insumos) : 0 };
     // Ritmo: promedio de los últimos 3 meses sin contar el de arranque (kit de toners, instalación). Hacen falta al menos 2 meses.
-    const ventana = serie.slice(1).slice(-3); let ritmo = null;
+    // Se factura a mes vencido: el mes en curso y el anterior no cuentan mientras no tengan su factura.
+    const [anio, nMes] = hoy().split('-').map(Number); const previo = nMes === 1 ? `${anio - 1}-12` : `${anio}-${String(nMes - 1).padStart(2, '0')}`;
+    const cerrados = serie.slice(1); while (cerrados.length && cerrados.at(-1).mes >= previo && !cerrados.at(-1).ingresos) cerrados.pop();
+    const ventana = cerrados.slice(-3); let ritmo = null;
     if (ventana.length >= 2) {
       const prom = (f) => ventana.reduce((t, x) => t + f(x), 0) / ventana.length; const celdaDe = (x) => m.get(x.mes) ?? { insumos: 0, mano: 0, otros: 0, amort: 0 };
       const aporteOp = prom((x) => x.ingresos - celdaDe(x).insumos - celdaDe(x).mano - celdaDe(x).otros); const ing = prom((x) => x.ingresos); const aporteAm = aporteOp - prom((x) => celdaDe(x).amort);
       const falta = Math.max(0, -(ult?.acum_recupero ?? 0)); const meses = falta === 0 ? 0 : (aporteOp > 0 ? Math.ceil(falta / aporteOp) : null);
       ritmo = { meses_base: ventana.length, aporte_operativo: redondear(aporteOp), aporte_mensual: redondear(aporteAm), margen: ing > 0 ? Math.round((aporteAm / ing) * 1000) / 10 : null, meses_para_recuperar: invertidoTotal > 0 ? meses : null, mes_desde_inicio: invertidoTotal > 0 && meses != null ? serie.length + meses : null };
     }
-    return { moneda: 'USD', neto: true, serie, punto_equilibrio, recupero, foto, ritmo, equipos: equiposNeg,
+    return { moneda: 'USD', neto: true, serie, punto_equilibrio, recupero, foto, residual: redondear([...planes.values()].reduce((t, p) => t + residualDe(p, id), 0)), ritmo, equipos: equiposNeg,
       totales: { ingresos: tot.acum_ingresos, egresos: tot.acum_egresos, resultado: tot.acum_resultado, margen: tot.acum_ingresos > 0 ? Math.round((tot.acum_resultado / tot.acum_ingresos) * 1000) / 10 : null },
-      sin_costos: sinEgresos, facturas_sin_fecha: sinFecha, ingresos_sin_comprobante: redondear(serie.reduce((t, x) => t + x.sin_comprobante, 0)),
+      sin_costos: sinEgresos, ingresos_sin_comprobante: redondear(serie.reduce((t, x) => t + x.sin_comprobante, 0)),
       por_cobrar: { usd: redondear(pend.reduce((s, i) => s + i.saldo_usd, 0)), facturas: pend.length, rojas: pend.filter((i) => i.color === 'rojo').length, amarillas: pend.filter((i) => i.color === 'amarillo').length, detalle: pend } };
   });
 }
