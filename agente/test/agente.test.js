@@ -178,3 +178,10 @@ test('toner de Brother por su bloque propio cuando no informa la Printer-MIB, y 
   assert.equal(enviados[0].datos['1.3.6.1.2.1.43.5.1.1.17.1'], 'E78901A2N345678');
   assert.equal(enviados[0].datos['1.3.6.1.2.1.1.1.0'], 'Brother NC-8300h');
 });
+
+test('copia sin consola para el ícono: cambia el Subsystem del encabezado PE', async () => {
+  const { fijarSubsistema } = await import('../src/tarea.js');
+  const pe = Buffer.alloc(0x200); pe.write('MZ', 0); pe.writeUInt32LE(0x80, 0x3c); pe.write('PE\0\0', 0x80, 'latin1'); pe.writeUInt16LE(3, 0x80 + 24 + 68);
+  assert.equal(fijarSubsistema(pe, 2).readUInt16LE(0x80 + 24 + 68), 2);
+  assert.throws(() => fijarSubsistema(Buffer.alloc(0x200), 2), /No es un ejecutable/);
+});

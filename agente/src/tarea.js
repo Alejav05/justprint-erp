@@ -58,13 +58,64 @@ export function ejecutableFijo() {
   try {
     fs.mkdirSync(CARPETA, { recursive: true });
     if (path.resolve(ejecutable) !== path.resolve(destino) && !fs.existsSync(destino)) {
-      fs.copyFileSync(ejecutable, destino);
+      // Si corre la copia sin consola (el ícono), la copia fija vuelve a ser de consola (para el menú técnico).
+      if (/^JustPrint Contadores/i.test(path.basename(ejecutable))) fs.writeFileSync(destino, fijarSubsistema(fs.readFileSync(ejecutable), 3));
+      else fs.copyFileSync(ejecutable, destino);
       // En Mac la copia hereda la marca de "bajado de internet" y la Mac no la dejaría correr sola.
       if (esMac) { fs.chmodSync(destino, 0o755); try { execFileSync('xattr', ['-c', destino], { stdio: 'ignore' }); } catch { /* sin marca */ } }
     }
+    if (!esMac) quitarMarcaInternet(destino);
     for (const f of fs.readdirSync(CARPETA)) if (/^agente-contadores-[\d.]+(\.exe)?$/i.test(f) && path.join(CARPETA, f) !== destino) try { fs.rmSync(path.join(CARPETA, f)); } catch { /* en uso */ }
     return destino;
   } catch { return ejecutable; }
+}
+
+/**
+ * Windows guarda junto a lo bajado de internet una marca (Zone.Identifier) y, al copiarlo, la copia también: con esa
+ * marca Windows pregunta "¿Querés ejecutar este archivo?" cada vez que arranca. Se borra en nuestras copias.
+ */
+export function quitarMarcaInternet(archivo) {
+  try { fs.rmSync(`${archivo}:Zone.Identifier`, { force: true }); } catch { /* no tenía marca */ }
+}
+
+/** Cambia el tipo de programa de un .exe (campo Subsystem del encabezado PE): 2 = ventana, sin consola; 3 = consola. */
+export function fijarSubsistema(buf, tipo) {
+  const pe = buf.readUInt32LE(0x3c);
+  if (buf.toString('latin1', pe, pe + 4) !== 'PE\0\0') throw new Error('No es un ejecutable de Windows.');
+  buf.writeUInt16LE(tipo, pe + 24 + 68);
+  return buf;
+}
+
+/**
+ * Copia "sin consola" de un .exe del agente, para el ícono al lado del reloj: el .exe normal es de consola y, lanzado al
+ * iniciar Windows, abre una ventana negra. Queda al lado del original (JustPrint Contadores-1.7.2.exe) y sin marca de internet.
+ */
+export function ejecutableSinConsola(ejecutable) {
+  if (process.platform !== 'win32' || !ejecutable || !/\.exe$/i.test(ejecutable)) return ejecutable;
+  const base = path.basename(ejecutable).replace(/^agente-contadores/i, 'JustPrint Contadores');
+  if (base === path.basename(ejecutable)) return ejecutable;
+  const destino = path.join(path.dirname(ejecutable), base);
+  try {
+    if (!fs.existsSync(destino) || fs.statSync(destino).size !== fs.statSync(ejecutable).size) {
+      const tmp = `${destino}.nuevo`;
+      fs.writeFileSync(tmp, fijarSubsistema(fs.readFileSync(ejecutable), 2));
+      fs.renameSync(tmp, destino);
+    }
+    quitarMarcaInternet(destino);
+    // Las copias sin consola de versiones que ya no están se borran (si no están en uso).
+    for (const f of fs.readdirSync(path.dirname(ejecutable))) {
+      const m = /^JustPrint Contadores(.*)\.exe$/i.exec(f);
+      if (m && f !== base && !fs.existsSync(path.join(path.dirname(ejecutable), `agente-contadores${m[1]}.exe`))) try { fs.rmSync(path.join(path.dirname(ejecutable), f)); } catch { /* en uso */ }
+    }
+    return destino;
+  } catch { return ejecutable; }
+}
+
+/** El .exe de consola que corresponde a una copia sin consola (para abrir el menú técnico desde el ícono). */
+export function ejecutableConConsola(ejecutable) {
+  const base = path.basename(ejecutable ?? '').replace(/^JustPrint Contadores/i, 'agente-contadores');
+  const original = path.join(path.dirname(ejecutable ?? ''), base);
+  return base !== path.basename(ejecutable ?? '') && fs.existsSync(original) ? original : ejecutable;
 }
 
 /** Ejecutable y argumentos (en un solo texto) para la tarea programada. */

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CARPETA } from './config.js';
-import { invocacionPropia as comandoCon, marcaTareaInstalada, NOMBRE_TAREA, PLIST_MAC } from './tarea.js';
+import { ejecutableConConsola, ejecutableSinConsola, invocacionPropia as comandoCon, marcaTareaInstalada, NOMBRE_TAREA, PLIST_MAC } from './tarea.js';
 
 const esWindows = process.platform === 'win32';
 const esMac = process.platform === 'darwin';
@@ -103,7 +103,7 @@ export function relanzarSinConsola(...args) {
 /** Abre el menú de consola de siempre, en una ventana nueva. */
 export function abrirMenuConsola() {
   const { ejecutable, args: a } = comandoCon('menu');
-  if (esWindows) spawn('cmd', ['/c', 'start', '"JustPrint"', ejecutable, ...a], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  if (esWindows) spawn('cmd', ['/c', 'start', '"JustPrint"', ejecutableConConsola(ejecutable), ...a], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   else if (esMac) execFile('osascript', ['-e', `tell application "Terminal" to do script ${comillasAs([ejecutable, ...a].map(comillasSh).join(' '))}`, '-e', 'tell application "Terminal" to activate'], () => {});
   else throw new Error('El menú de consola se abre desde una terminal: agente-contadores menu');
 }
@@ -151,7 +151,8 @@ export function fijarArranque(activo, ejecutable) {
   if (!esWindows) return;
   try {
     if (activo) {
-      const { ejecutable: exe, args } = ejecutable ? { ejecutable, args: [] } : comandoCon();
+      const { ejecutable: exe0, args } = ejecutable ? { ejecutable, args: [] } : comandoCon();
+      const exe = args.length ? exe0 : ejecutableSinConsola(exe0); // sin ventana negra al iniciar Windows
       const linea = [exe, ...args, 'bandeja'].map((x) => `"${x}"`).join(' ');
       execFileSync('reg', ['add', CLAVE_INICIO, '/v', VALOR_INICIO, '/t', 'REG_SZ', '/d', linea, '/f'], { stdio: 'ignore', windowsHide: true });
     } else execFileSync('reg', ['delete', CLAVE_INICIO, '/v', VALOR_INICIO, '/f'], { stdio: 'ignore', windowsHide: true });
@@ -160,7 +161,8 @@ export function fijarArranque(activo, ejecutable) {
 
 /** Lanza el ícono al lado del reloj (otro proceso, sin consola). */
 export function lanzarBandeja(ejecutable) {
-  const { ejecutable: exe, args } = ejecutable ? { ejecutable, args: [] } : comandoCon();
+  const { ejecutable: exe0, args } = ejecutable ? { ejecutable, args: [] } : comandoCon();
+  const exe = esWindows && !args.length ? ejecutableSinConsola(exe0) : exe0;
   spawn(exe, [...args, 'bandeja'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
