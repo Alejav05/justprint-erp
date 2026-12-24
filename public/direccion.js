@@ -108,7 +108,7 @@ export function crearDireccion(U) {
     const filas = [
       indicador(t, 'facturacion', 's8', h('p', { class: 'apoyo' }, `Cobrado de eso: ${usd(mes.cobrado)}`), grafico(t.serie), leyendaFact(t)),
       h('div', { class: 'pila s4' }, cierre(t), indicador(t, 'cobranzas', '', deudas(t.cobranza))),
-      h('div', { class: 'terna' }, indicador(t, 'resultado', '', t.resultado && chispa(t.resultado.serie.map((s) => ({ periodo: s.periodo, paginas: Math.max(0, Math.round(s.ingresos - s.costos)) })), 'Resultado en USD')),
+      h('div', { class: 'terna' }, indicador(t, 'resultado', '', t.resultado && chispa(t.resultado.serie.map((s) => ({ periodo: s.periodo, paginas: Math.round(s.ingresos - s.costos) })), 'Resultado en USD')),
         indicador(t, 'servicio', '', plazos(t)),
         indicador(t, 'ventas', '', t.ventas && h('div', { class: 'chips' }, t.ventas.etapas.filter((e) => e.n).map((e) => chip(`${e.etapa} ${e.n}`, 'info'))))),
       h('section', { class: 'tarjeta indicador s8', 'data-zoom': 'clientes' }, h('h2', null, h('a', { href: '#/inicio/clientes' }, 'Clientes por abono')), h('div', { class: 'cifra' }, cifra.clientes(t)[0]), h('p', { class: 'apoyo' }, cifra.clientes(t)[1]), mapa(t)),

@@ -1,16 +1,18 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { montar, entrar } from './ayuda.js';
-import { cobranza, impresion, porVencer, resultado, servicio, ventas } from '../src/lib/direccion.js';
+import { cobranza, impresion, porVencer, resultado, servicio, sumarMeses, ventas } from '../src/lib/direccion.js';
+import { hoy } from '../src/lib/fechas.js';
 import { mosaico } from '../public/direccion.js';
+import { crearGraficos } from '../public/graficos.js';
 
 const nombre = (id) => `C${id}`; const periodos = ['2026-10', '2026-11'];
 
-test('resultado: ingresos por mes de emisión menos costos; la flota resta en el total y no se le carga a nadie', () => {
+test('resultado: ingresos por mes del servicio, aunque se emita después, menos costos; la flota resta en el total y no se le carga a nadie', () => {
   const r = resultado({ periodos, nombre, tipo: (t) => t,
     facturas: [{ cliente_id: 1, estado: 'cobrada', periodo: '2026-10', fecha_emision: '2026-11-03', neto_usd: 100 }, { cliente_id: 2, estado: 'emitida', periodo: '2026-10', fecha_emision: null, neto_usd: 50 }, { cliente_id: 1, estado: 'borrador', periodo: '2026-11', neto_usd: 999 }, { cliente_id: 1, estado: 'cobrada', periodo: '2026-01', fecha_emision: '2026-02-01', neto_usd: 7 }],
     costos: [{ fecha: '2026-11-01', tipo: 'insumo', importe_usd: 30, cliente_id: 1 }, { fecha: '2026-10-01', tipo: 'mano', importe_usd: 80, cliente_id: 2 }, { fecha: '2026-11-01', tipo: 'insumo', importe_usd: 10, cliente_id: null }] });
-  assert.deepEqual(r.serie, [{ periodo: '2026-10', ingresos: 50, costos: 80 }, { periodo: '2026-11', ingresos: 100, costos: 40 }]);
+  assert.deepEqual(r.serie, [{ periodo: '2026-10', ingresos: 150, costos: 80 }, { periodo: '2026-11', ingresos: 0, costos: 40 }]);
   assert.deepEqual([r.usd, r.margen, r.generales], [30, 20, 10]); assert.deepEqual(r.clientes.map((c) => [c.cliente, c.usd]), [['C1', 70], ['C2', -30]]); assert.deepEqual(r.tipos, [{ tipo: 'mano', usd: 80 }, { tipo: 'insumo', usd: 40 }]);
   assert.equal(resultado({ periodos, nombre, tipo: (t) => t, facturas: [], costos: [] }).margen, null);
 });
@@ -50,6 +52,16 @@ test('mosaico: cada cliente ocupa según su abono, sin salirse ni pisarse', () =
     for (const o of m.slice(i + 1)) assert.ok(c.x + c.w <= o.x + 0.01 || o.x + o.w <= c.x + 0.01 || c.y + c.h <= o.y + 0.01 || o.y + o.h <= c.y + 0.01); });
 });
 
+test('miniatura: un mes en pérdida baja desde el cero, en rojo, y no parece un mes sin datos', () => {
+  const nodo = (tag, props, ...hijos) => ({ tag, ...props, hijos: hijos.flat() });
+  const { chispa } = crearGraficos({ h: nodo, columna: (c) => c, mesCorto: (p) => p, fecha: (f) => f });
+  const dibujar = (valores) => chispa(valores.map((paginas, i) => ({ periodo: `2026-0${i + 1}`, paginas }))).hijos.map((c) => c.barras);
+  const [gana, pierde, nada] = dibujar([100, -50, 0]);
+  assert.equal(pierde.fill, 'var(--r)'); assert.equal(gana.y + gana.height, pierde.y); assert.ok(Math.abs(gana.height - 2 * pierde.height) < 1e-9);
+  assert.ok(gana.y >= 0 && pierde.y + pierde.height <= 32); assert.equal(nada.fill, 'var(--borde)');
+  const [a, b] = dibujar([100, 50]); assert.deepEqual([a.y, a.height, b.y, b.height], [2, 30, 17, 15], 'sin pérdidas, todo apoya abajo');
+});
+
 let ctx; before(async () => { ctx = await montar(); }); after(async () => { await ctx.cerrar(); });
 test('el tablero trae todos los bloques, y los que piden otro permiso faltan si no se tiene', async () => {
   const s = await entrar(ctx.app, 'direccion@demo.local'); const r = await s.llamar('GET', '/api/tableros/direccion'); assert.equal(r.statusCode, 200, r.body); const t = r.json();
@@ -61,4 +73,26 @@ test('el tablero trae todos los bloques, y los que piden otro permiso faltan si 
   await ctx.db('rol_permiso').where({ rol_id: u.rol_id }).del(); await ctx.db('rol_permiso').insert({ rol_id: u.rol_id, permiso_id: permiso.id });
   const j = (await (await entrar(ctx.app, 'julia@demo.local')).llamar('GET', '/api/tableros/direccion')).json();
   assert.deepEqual([j.cierre, j.resultado, j.impresion, j.ventas], [null, null, null, null]); assert.ok(j.cobranza);
+});
+
+test('clientes por abono: uno inactivo con contrato vigente no se muestra ni suma, y vuelve si se reactiva', async () => {
+  const s = await entrar(ctx.app, 'direccion@demo.local'); const ver = async (q = '') => (await s.llamar('GET', `/api/tableros/direccion${q}`)).json();
+  const antes = await ver(); const [id] = await ctx.db('clientes').insert({ razon_social: 'Prueba Baja SA', estado: 'activo' });
+  for (const [monto_mensual, facturable] of [[100, true], [40, false]]) {
+    const [contrato_id] = await ctx.db('contratos').insert({ cliente_id: id, nombre: `General ${monto_mensual}`, estado: 'vigente', moneda: 'USD', fecha_inicio: '2025-01-01' });
+    await ctx.db('contrato_condiciones').insert({ contrato_id, vigente_desde: '2025-01-01', monto_mensual, facturable });
+  }
+  const resumen = (t) => [t.abono_mensual, t.abono_no_facturable, t.contratos_vigentes, t.clientes.activo, t.abonos.length]; const [m, n, c, a, l] = resumen(antes);
+  assert.deepEqual(resumen(await ver()), [m + 100, n + 40, c + 2, a + 1, l + 1]);
+  await ctx.db('clientes').where({ id }).update({ estado: 'inactivo' });
+  const baja = await ver(); assert.deepEqual(resumen(baja), resumen(antes)); assert.ok(!baja.abonos.some((x) => x.cliente_id === id));
+  const todas = await ver('?alcance=todos'); assert.ok(!todas.abonos.some((x) => x.cliente_id === id)); assert.ok(Math.abs(todas.abonos.reduce((t, x) => t + x.usd, 0) - todas.abono_mensual) < 0.05);
+});
+
+test('negocio del cliente: la factura cuenta en su mes de servicio y el ritmo no promedia el mes en curso sin facturar', async () => {
+  const p = (n) => sumarMeses(`${hoy().slice(0, 7)}-01`, -n).slice(0, 7); const [id] = await ctx.db('clientes').insert({ razon_social: 'Mes Vencido SA', estado: 'activo' });
+  for (const n of [4, 3, 2, 1]) await ctx.db('facturas').insert({ cliente_id: id, periodo: p(n), estado: 'cobrada', fecha_emision: `${p(n - 1)}-01`, neto_usd: 100, total: 100, moneda: 'USD' });
+  const s = await entrar(ctx.app, 'direccion@demo.local'); const n = (await s.llamar('GET', `/api/clientes/${id}/negocio`)).json();
+  assert.deepEqual(n.serie.map((x) => [x.mes, x.ingresos]), [[p(4), 100], [p(3), 100], [p(2), 100], [p(1), 100], [p(0), 0]]);
+  assert.deepEqual([n.ritmo.meses_base, n.ritmo.aporte_mensual], [3, 100]);
 });

@@ -289,7 +289,6 @@ export function crearCobranzas(U) {
       if (vista === 'recupero') return n.punto_equilibrio ? `Recuperaste lo invertido (equipo, insumos y mano de obra) en ${nombreMes(n.punto_equilibrio)}.` : `Todavía no recuperaste lo invertido: faltan ${usd(falta)} de ingresos.`;
       return n.punto_equilibrio ? `Con el equipo repartido en su vida útil, los ingresos superaron a los costos en ${nombreMes(n.punto_equilibrio)}.` : `Todavía no superó los costos: faltan ${usd(falta)} de ingresos.`;
     };
-    const nota = (nBase.facturas_sin_fecha ? `${plural(nBase.facturas_sin_fecha, 'factura sin fecha de emisión se ubicó', 'facturas sin fecha de emisión se ubicaron')} en su período. ` : '');
     const lectura = h('p', { class: 'apoyo', 'aria-live': 'polite', style: 'margin:10px 0 0;min-height:1.4em' });
     const conclusion = h('p', { class: 'conclusion' }); const ley = h('div', { class: 'leyenda' }); const titulo = h('h2', null, '');
     const mostrar = (s) => {
@@ -310,7 +309,7 @@ export function crearCobranzas(U) {
     [['recupero', 'Recupero'], ['resultado', 'Resultado']].forEach(([v, t]) => vistas.append(h('button', { type: 'button', 'data-v': v, onclick: () => { vista = v; pintar(); } }, t)));
     [['acum', 'Acumulado'], ['mes', 'Por mes']].forEach(([m, t]) => mover.append(h('button', { type: 'button', 'data-m': m, onclick: () => { modo = m; pintar(); } }, t)));
     const hayRecupero = nBase.recupero && nBase.recupero.invertido > 0;
-    caja.append(h('div', { class: 'cab-grafico' }, titulo, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, hayRecupero ? vistas : null, mover)), lienzo, ley, lectura, conclusion, nota && h('p', { class: 'apoyo' }, nota));
+    caja.append(h('div', { class: 'cab-grafico' }, titulo, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, hayRecupero ? vistas : null, mover)), lienzo, ley, lectura, conclusion);
     pintar(); return caja;
   }
 
