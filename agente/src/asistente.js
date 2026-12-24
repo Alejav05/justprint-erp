@@ -292,6 +292,11 @@ export async function iniciarAsistente({ abrir = true, salirSinLatido = true, fe
   // La ventana avisa cada 5 segundos que sigue abierta; si pasan 3 minutos sin noticias (Edge frena los relojes de una
   // ventana minimizada hasta 1 por minuto), se cerró y el programa termina solo.
   if (salirSinLatido) { reloj = setInterval(() => { if (Date.now() - ultimoLatido > 180000 && !(busqueda && !busqueda.listo)) salir(); }, 5000); reloj.unref?.(); }
+  // Instalaciones anteriores a la 1.7.2 arrancaban el ícono con el .exe de consola (ventana negra y aviso de Windows
+  // al iniciar sesión): se corrige solo al abrir esta versión.
+  if (!bandeja && windows && process.platform === 'win32' && leerConfig().bandeja !== false) {
+    const exe = leerMarcaTarea()?.ejecutable; if (exe) try { sistema.fijarArranque?.(true, exe); } catch { /* sigue igual */ }
+  }
   if (abrir) sistema.abrirVentana(url);
   log(`Asistente abierto en ${url.replace(secreto, '…')}`);
   return { url, cerrar };
